@@ -1,0 +1,19 @@
+[package]
+name = "comet-v2"
+version = "0.0.0"
+description = "Comet v2 mockup shell"
+license = "AGPL-3.0-only"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "comet_v2_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
