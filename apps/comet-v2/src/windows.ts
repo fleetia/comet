@@ -74,15 +74,6 @@ export async function removeFreeWidget(kind: WidgetKind): Promise<void> {
   const state = getState(); await updateState({ freeWidgetKinds: state.freeWidgetKinds.filter((item) => item !== kind) });
   await (await WebviewWindow.getByLabel(`free-${kind}`))?.destroy();
 }
-export async function openPlay(kind: string): Promise<void> {
-  const pos = await WebviewWindow.getCurrent().outerPosition(); const scale = await WebviewWindow.getCurrent().scaleFactor();
-  await createWindow(`play-${kind}`, { ...FLOATING, url: url({ view: 'play', kind }), x: pos.x / scale - 220, y: pos.y / scale - 100, width: 300, height: 60 });
-}
-let toyNumber = 0;
-export async function openToy(kind: string): Promise<void> {
-  const pos = await WebviewWindow.getCurrent().outerPosition(); const scale = await WebviewWindow.getCurrent().scaleFactor();
-  await createWindow(`toy-${kind}-${Date.now()}-${toyNumber++}`, { ...FLOATING, url: url({ view: 'toy', kind }), x: pos.x / scale - 100, y: pos.y / scale - 60, width: 90, height: 90 });
-}
 export async function quitApp(): Promise<void> { await invoke('quit_app'); }
 export async function overlapsStack(): Promise<boolean> {
   const stack = await WebviewWindow.getByLabel('stack'); if (!stack || !getState().isStackVisible) { return false; }
