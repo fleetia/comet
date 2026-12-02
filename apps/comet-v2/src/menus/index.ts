@@ -1,12 +1,15 @@
 import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu';
 import { TrayIcon } from '@tauri-apps/api/tray';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { cursorPosition, getCurrentWindow, LogicalPosition, monitorFromPoint } from '@tauri-apps/api/window';
 import { FRIENDS, getState, setMenuValue, updateState, WIDGET_NAMES, type WidgetKind } from '../store';
 import { closeFriend, hideAllFriends, openFriend, openPlaceholder, quitApp, removeFreeWidget, returnWidget, toggleStack } from '../windows';
 
 type Action = () => void | Promise<void>;
 type Entry = { text: string; action?: Action; enabled?: boolean; checked?: boolean; children?: Entry[] } | { separator: true };
 const SEP: Entry = { separator: true };
+const MENU_ITEM_HEIGHT = 22;
+const MENU_SEPARATOR_HEIGHT = 12;
+const MENU_VERTICAL_PADDING = 10;
 
 function value(key: string, fallback: string): string {
   const current = getState().menuValues[key];
@@ -74,8 +77,26 @@ async function createMenu(entries: Entry[]): Promise<NativeMenu> {
 }
 async function popup(entries: Entry[]): Promise<void> {
   const bundle = await createMenu(entries);
+  const current = getCurrentWindow();
+  let position: LogicalPosition | undefined;
   try {
-    await bundle.menu.popup();
+    const [cursor, origin, scale] = await Promise.all([cursorPosition(), current.outerPosition(), current.scaleFactor()]);
+    const monitor = await monitorFromPoint(cursor.x, cursor.y);
+    if (monitor) {
+      const height = (MENU_VERTICAL_PADDING + entries.reduce((total, entry) => total + ('separator' in entry ? MENU_SEPARATOR_HEIGHT : MENU_ITEM_HEIGHT), 0)) * monitor.scaleFactor;
+      const { position: workPosition, size: workSize } = monitor.workArea;
+      const y = workPosition.y + workSize.height - cursor.y < height ? Math.max(workPosition.y, cursor.y - height) : cursor.y;
+      position = new LogicalPosition((cursor.x - origin.x) / scale, (y - origin.y) / scale);
+    }
+  } catch {
+    position = undefined;
+  }
+  try {
+    if (position) {
+      await bundle.menu.popup(position, current);
+    } else {
+      await bundle.menu.popup();
+    }
   } catch (error) {
     await dispose(bundle);
     throw error;
