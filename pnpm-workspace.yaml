@@ -4,3 +4,14 @@ packages:
 
 allowBuilds:
   esbuild: false
+
+overrides:
+  # @vanilla-extract/css 최신(1.21.3)도 css-what ^6.1.0에 묶여 있어 GHSA-2xp8-p559-r942,
+  # GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff(8.1.0에서 수정)를 직접 의존성 갱신으로 해결할 수 없다.
+  # vanilla-extract가 css-what 8 이상을 허용하면 이 override를 제거한다.
+  "@vanilla-extract/css>css-what": ^8.1.0
+  # Storybook docgen 플러그인(@joshwooding/vite-plugin-react-docgen-typescript 0.7.x, Storybook 10.6·11.0 모두
+  # ^0.7.0을 요구)이 glob ^13에 묶여 있어 glob GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c와
+  # minimatch GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4(glob 14.0.6 / minimatch 11.0.8에서 수정)를
+  # 직접 갱신으로 해결할 수 없다. 플러그인은 globSync(absolute, cwd, ignore, nodir)만 사용한다.
+  "@joshwooding/vite-plugin-react-docgen-typescript>glob": ^14.0.6
