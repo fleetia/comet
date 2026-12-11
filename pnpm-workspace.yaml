@@ -4,3 +4,9 @@ packages:
 
 allowBuilds:
   esbuild: false
+
+overrides:
+  # @vanilla-extract/css 최신(1.21.3)도 css-what ^6.1.0에 묶여 있어 GHSA-2xp8-p559-r942,
+  # GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff(8.1.0에서 수정)를 직접 의존성 갱신으로 해결할 수 없다.
+  # vanilla-extract가 css-what 8 이상을 허용하면 이 override를 제거한다.
+  "@vanilla-extract/css>css-what": ^8.1.0

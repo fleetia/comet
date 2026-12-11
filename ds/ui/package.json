@@ -16,7 +16,7 @@
   "dependencies": {
     "@comet/icon": "workspace:*",
     "@comet/token": "workspace:*",
-    "@vanilla-extract/css": "^1.21.2"
+    "@vanilla-extract/css": "^1.21.3"
   },
   "peerDependencies": {
     "react": "^19.3.0"
