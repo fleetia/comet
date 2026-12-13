@@ -4,9 +4,11 @@
 
 완성 후 위키를 만들기 전까지 제품 사양·개발 절차·검증 기록의 원본은 Fleet 한 곳에서 관리합니다. 문서 원본이 갈리지 않도록 저장소 문서와 문서 사이트를 임시로 제거했습니다.
 
-- [Comet 기술 문서](/Users/tracycho/Fleet/20.company-docs/fleetia/comet/INDEX.md)
-- [설치와 시작](/Users/tracycho/Fleet/20.company-docs/fleetia/comet/20.reference/getting-started.md)
-- [작업 기록](/Users/tracycho/Fleet/00.Memory/fleetia/comet/INDEX.md)
+Fleet는 공개되지 않은 내부 문서라서 아래 Fleet 경로는 GitHub에서 열리지 않습니다. 팀원은 각자 컴퓨터의 `~/Fleet`에서 엽니다.
+
+- Comet 기술 문서(`~/Fleet/20.company-docs/fleetia/comet/INDEX.md`)
+- 설치와 시작(`~/Fleet/20.company-docs/fleetia/comet/20.reference/getting-started.md`)
+- 작업 기록(`~/Fleet/00.Memory/fleetia/comet/INDEX.md`)
 - [설치 파일](https://github.com/fleetia/comet/releases/latest)
 - [에이전트 작업 지침](AGENTS.md)
 
