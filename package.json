@@ -20,6 +20,8 @@
     "test:widgets:browser": "corepack pnpm --filter comet test:widgets:browser",
     "tauri": "corepack pnpm --filter comet tauri",
     "desktop": "corepack pnpm --filter comet desktop",
+    "v2": "pnpm --filter comet-v2 desktop",
+    "v2:check": "pnpm --filter comet-v2 check",
     "prepare:sidecar": "corepack pnpm --filter comet prepare:sidecar",
     "build:desktop": "corepack pnpm --filter comet build:desktop",
     "test:rust": "corepack pnpm --filter comet test:rust",
