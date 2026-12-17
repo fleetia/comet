@@ -5,6 +5,8 @@ import type { WidgetSnapshot, WidgetValue } from "./types";
 export function getWidgetPreview(): WidgetSnapshot {
   const now = Date.now();
   const day = localDay();
+  const lastWeek = new Date(now);
+  lastWeek.setDate(lastWeek.getDate() - 7);
   const data: Record<string, WidgetValue> = {
     todo: {
       lists: [
@@ -59,7 +61,8 @@ export function getWidgetPreview(): WidgetSnapshot {
       anniversaries: [{ id: "day", title: "함께 지내기 시작한 날", date: day }],
     },
     "completion-jar": {
-      completed: Array.from({ length: 12 }, (_, index) => ({
+      completed: Array.from({ length: 21 }, (_, index) => ({
+        completedAt: index < 14 ? now : lastWeek.getTime(),
         id: `done-${index}`,
         title: ["동네 한 바퀴 걷기", "메일 정리하기"][index] ?? "할 일",
       })),

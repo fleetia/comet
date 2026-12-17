@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { Icon } from "@comet/icon";
 import type { WidgetView } from "../types";
 import { record, rows, text } from "../toolData";
+import { moveDay, periodAnchor } from "../Planner/plannerData";
+import { useLocalToday } from "../useLocalToday";
 import * as toy from "../ToyTools/toyTools.css";
 import * as s from "../ToyTools/playWidgets.css";
 
@@ -47,27 +49,49 @@ function Jar({ count }: { count: number }): ReactElement {
 }
 
 export function CompletionJarTool({ widget }: { widget: WidgetView }): ReactElement {
-  const completed = rows(record(widget.data).completed);
-  const recent = completed
-    .slice(0, 2)
-    .map((item) => text(item.title))
-    .filter(Boolean);
+  const monday = periodAnchor("week", useLocalToday());
+  const start = new Date(monday + "T00:00:00").getTime();
+  const previous = new Date(moveDay(monday, -7) + "T00:00:00").getTime();
+  const next = new Date(moveDay(monday, 7) + "T00:00:00").getTime();
+  let count = 0;
+  let lastWeek = 0;
+  const recent: string[] = [];
+  // The todo owner supplies newest-first completions, including frequency records.
+  for (const item of rows(record(widget.data).completed)) {
+    const at = item.completedAt;
+    if (typeof at !== "number" || !Number.isFinite(at) || at < previous || at >= next) continue;
+    if (at < start) {
+      lastWeek++;
+    } else {
+      count++;
+      if (recent.length < 2 && text(item.title)) recent.push(text(item.title));
+    }
+  }
+
+  // Keep a just-filled jar visible until the next marble starts a new one.
+  const visible = count === 0 ? 0 : count % MARBLES.length || MARBLES.length;
   return (
     <section className={toy.card} aria-label="모은 구슬">
       <header className={s.jarHeader}>
         <Icon name="marble" size={15} className={toy.icon} />
-        <h2 className={toy.heading}>모은 구슬</h2>
+        <h2 className={toy.heading}>이번 주 모은 구슬</h2>
         <span className={s.jarCount} aria-label="완료 구슬 수">
-          {completed.length}
+          {count}
         </span>
       </header>
       <div className={s.jarBody}>
-        <Jar count={Math.min(completed.length, MARBLES.length)} />
-        <p className={s.recent}>
-          {recent.length > 0
-            ? `최근 · ${recent.join(", ")}`
-            : "할 일을 직접 완료하면 구슬이 하나씩 모여요."}
-        </p>
+        <Jar count={visible} />
+        <div className={s.jarSummary}>
+          {count > MARBLES.length && (
+            <span className={s.recent}>가득 찬 병 {Math.floor(count / MARBLES.length)}개</span>
+          )}
+          {recent.length > 0 ? (
+            <p className={s.jarTitles}>최근 · {recent.join(", ")}</p>
+          ) : count === 0 ? (
+            <p className={s.recent}>할 일을 직접 완료하면 구슬이 하나씩 모여요.</p>
+          ) : null}
+          <span className={toy.caption}>지난주 {lastWeek}개</span>
+        </div>
       </div>
     </section>
   );

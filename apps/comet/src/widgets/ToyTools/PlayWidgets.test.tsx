@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act as reactAct, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WidgetValue, WidgetView } from "../types";
 import { FishingTool, GuessingTool, PlantTool } from "./PlayWidgets";
 import { CompletionJarTool } from "../CompletionJar/CompletionJarTool";
@@ -143,9 +143,10 @@ it("picks a cup, then offers another round or stopping after the answer", () => 
   expect(act).toHaveBeenLastCalledWith("start", { mode: "number" });
 });
 
-it("counts every marble but draws at most the twelve jar slots", () => {
+it("shows the current jar and two most recent completions from this week", () => {
   const completed = Array.from({ length: 14 }, (_, index) => ({
     id: `t${index}`,
+    completedAt: Date.now(),
     title: index === 0 ? "동네 한 바퀴 걷기" : index === 1 ? "메일 정리하기" : "할 일",
   }));
   const { container } = render(
@@ -153,7 +154,53 @@ it("counts every marble but draws at most the twelve jar slots", () => {
   );
   expect(screen.getByLabelText("완료 구슬 수").textContent).toBe("14");
   expect(screen.getByText("최근 · 동네 한 바퀴 걷기, 메일 정리하기")).toBeTruthy();
-  expect(container.querySelectorAll("svg g")).toHaveLength(12);
+  expect(screen.getByText("가득 찬 병 1개")).toBeTruthy();
+  expect(container.querySelectorAll("svg g")).toHaveLength(2);
+});
+
+it.each([
+  [0, 0, 0],
+  [12, 12, 0],
+  [13, 1, 1],
+  [24, 12, 2],
+  [25, 1, 2],
+])("renders %i completions without emptying a newly filled jar", (count, slots, full) => {
+  const completed = Array.from({ length: count }, () => ({ completedAt: Date.now() }));
+  const { container } = render(<CompletionJarTool widget={widget("completion-jar", { completed })} />);
+  expect(screen.getByLabelText("완료 구슬 수").textContent).toBe(String(count));
+  expect(container.querySelectorAll("svg g")).toHaveLength(slots);
+  expect(screen.queryByText(/가득 찬 병/)?.textContent).toBe(full ? `가득 찬 병 ${full}개` : undefined);
+  expect(screen.getByText("지난주 0개")).toBeTruthy();
+});
+
+it("rolls over on local Monday and keeps only the previous calendar week across DST", () => {
+  vi.useFakeTimers();
+  try {
+    const monday = new Date(2026, 2, 9).getTime();
+    vi.setSystemTime(monday - 1000);
+    const completed: WidgetValue[] = [
+      { title: "일요일", completedAt: monday - 1000 },
+      { title: "월요일", completedAt: new Date(2026, 2, 2).getTime() },
+      { title: "전주", completedAt: new Date(2026, 2, 2).getTime() - 1 },
+      { title: "누락" },
+      { title: "오류", completedAt: "not a date" },
+    ];
+    render(<CompletionJarTool widget={widget("completion-jar", { completed })} />);
+    expect(screen.getByText("최근 · 일요일, 월요일")).toBeTruthy();
+    expect(screen.getByText("지난주 1개")).toBeTruthy();
+    reactAct(() => vi.advanceTimersByTime(1100));
+    expect(screen.getByLabelText("완료 구슬 수").textContent).toBe("0");
+    expect(screen.getByText("지난주 2개")).toBeTruthy();
+    expect(screen.queryByText(/최근 ·/)).toBeNull();
+    reactAct(() => {
+      vi.setSystemTime(new Date(2026, 2, 16, 8));
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(screen.getByText("지난주 0개")).toBeTruthy();
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
 });
 
 it("asks for battery access once before the first refresh", async () => {
