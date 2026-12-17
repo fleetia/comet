@@ -83,7 +83,7 @@ export function CompletionJarTool({ widget }: { widget: WidgetView }): ReactElem
         <Jar count={visible} />
         <div className={s.jarSummary}>
           {count > MARBLES.length && (
-            <span className={s.recent}>가득 찬 병 {Math.floor(count / MARBLES.length)}개</span>
+            <span className={s.recent}>가득 찬 병 {Math.floor((count - visible) / MARBLES.length)}개</span>
           )}
           {recent.length > 0 ? (
             <p className={s.jarTitles}>최근 · {recent.join(", ")}</p>

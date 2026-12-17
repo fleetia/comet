@@ -162,7 +162,7 @@ it.each([
   [0, 0, 0],
   [12, 12, 0],
   [13, 1, 1],
-  [24, 12, 2],
+  [24, 12, 1],
   [25, 1, 2],
 ])("renders %i completions without emptying a newly filled jar", (count, slots, full) => {
   const completed = Array.from({ length: count }, () => ({ completedAt: Date.now() }));
