@@ -1933,3 +1933,37 @@ fn tool_preferences_survive_display_clamping_and_are_removed_on_existing_databas
     ).unwrap();
     assert_eq!(count, 0);
 }
+
+#[test]
+fn delete_undo_restores_same_row_in_place_without_reverting_other_edits() {
+    let db = database();
+    for (n, title) in ["first", "repeat", "last"].iter().enumerate() {
+        act(&db, "todo", "add", json!({"title":title,"memo":"original","repeat":"daily","dueDate":"2026-12-21"}), 10+n as i64, n as u64);
+    }
+    let initial = instance(&db, "todo").data["items"].clone();
+    let key = uuid::Uuid::new_v4().to_string();
+    act(&db,"todo","delete",json!({"id":initial[1]["id"],"undoKey":key}), 100,1);
+    act(&db,"todo","update",json!({"id":initial[0]["id"],"memo":"new edit"}),101,2);
+    assert!(storage::execute(&db,&request(&db,"todo","restore-deleted",json!({"undoKey":uuid::Uuid::new_v4().to_string()})),102,3).is_err());
+    act(&db,"todo","restore-deleted",json!({"undoKey":key}),103,4);
+    let restored = instance(&db,"todo").data["items"].clone();
+    assert_eq!(restored[1], initial[1]);
+    assert_eq!(restored[0]["memo"], "new edit");
+    assert_eq!(restored[2], initial[2]);
+    assert!(storage::execute(&db,&request(&db,"todo","restore-deleted",json!({"undoKey":key})),104,5).is_err());
+}
+
+#[test]
+fn delete_undo_rejects_expired_or_missing_original_list() {
+    let db = database();
+    act(&db,"todo","list-add",json!({"name":"회사용"}),1,1);
+    let list = instance(&db,"todo").data["lists"][1]["id"].clone();
+    act(&db,"todo","add",json!({"title":"발표","listId":list}),2,2);
+    let item = instance(&db,"todo").data["items"][0]["id"].clone();
+    let key = uuid::Uuid::new_v4().to_string();
+    act(&db,"todo","delete",json!({"id":item,"undoKey":key}),3,3);
+    assert!(storage::execute(&db,&request(&db,"todo","restore-deleted",json!({"undoKey":key})),30_003,4).is_err());
+    act(&db,"todo","list-delete",json!({"id":list}),4,5);
+    assert!(storage::execute(&db,&request(&db,"todo","restore-deleted",json!({"undoKey":key})),5,6).is_err());
+    assert!(instance(&db,"todo").data["items"].as_array().unwrap().is_empty());
+}
