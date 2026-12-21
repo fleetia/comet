@@ -1,5 +1,6 @@
 import { globalStyle, style } from "@vanilla-extract/css";
 import { tokens } from "@comet/token";
+import { counter } from "./toyTools.css";
 
 export const meta = style({
   marginLeft: "auto",
@@ -86,6 +87,18 @@ export const recent = style({
   fontSize: 12,
   lineHeight: "17px",
 });
+
+export const jarSummary = style([counter, { minWidth: 0 }]);
+export const jarTitles = style([
+  recent,
+  {
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+  },
+]);
 
 export const battery = style({ display: "flex", alignItems: "center", gap: 14 });
 export const batteryValue = style({
