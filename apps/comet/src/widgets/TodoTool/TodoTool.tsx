@@ -333,7 +333,7 @@ export function TodoTool({ widget, act }: Props): ReactElement {
       </p>
       {removed && removed.widgetId === widget.id && (
         <div className={todo.completionNotice}>
-          <p role="status">‘{removed.title}’을 지웠어요.</p>
+          <p role="status">할 일을 지웠어요: ‘{removed.title}’</p>
           <Button
             size="small"
             variant="ghost"

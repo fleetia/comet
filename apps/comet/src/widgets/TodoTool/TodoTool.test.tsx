@@ -272,3 +272,12 @@ it("expires the undo notice without a second destructive action", async () => {
     vi.useRealTimers();
   }
 });
+
+it.each(["회의록", "회의 자료 보내기", "Send meeting notes"])(
+  "announces deletion without attaching a Korean particle to the title: %s",
+  async (title) => {
+    render(<TodoTool widget={widget([task({ title })])} act={act} />);
+    fireEvent.click(screen.getByRole("button", { name: "삭제" }));
+    expect((await screen.findByRole("status")).textContent).toBe(`할 일을 지웠어요: ‘${title}’`);
+  },
+);
