@@ -30,13 +30,14 @@ export const itemMain = style({
 });
 export const itemHeading = style({
   display: "flex",
+  flexWrap: "wrap",
   flex: "1 1 160px",
   alignItems: "start",
   gap: tokens["spacing/space-4"],
   minWidth: 0,
 });
 export const itemTitle = style({
-  flex: 1,
+  flex: "1 1 7em",
   minWidth: 0,
   textAlign: "left",
   justifyContent: "start",

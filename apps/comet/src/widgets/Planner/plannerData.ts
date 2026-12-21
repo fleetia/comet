@@ -11,7 +11,10 @@ export const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 export function dayDate(day: string): Date {
   return new Date(`${day}T12:00:00`);
 }
-export function formatPlannerDate(day: string, precision: "day" | "month" | "year" = "day"): string {
+export function formatPlannerDate(
+  day: string,
+  precision: "day" | "month" | "year" = "day",
+): string {
   const options: Intl.DateTimeFormatOptions = { year: "numeric" };
   if (precision !== "year") options.month = "long";
   if (precision === "day") options.day = "numeric";
@@ -218,12 +221,17 @@ export function dueLabel(item: DataRecord, referenceDay = localDay()): string {
  * Short deadline for the flag chip, e.g. "마감 13:30 · 지남". Empty when the due date is the
  * task's only date: without its own plan date or a due time, it already shows as the plan date.
  */
-export function deadlineChipLabel(item: DataRecord, referenceDay = localDay()): string {
+export function deadlineChipLabel(
+  item: DataRecord,
+  referenceDay = localDay(),
+  context: "planner" | "list" = "planner",
+  now = Date.now(),
+): string {
   const day = dueDay(item);
   const timed = typeof item.dueAt === "number";
-  if (!day || (!Object.hasOwn(item, "plannedDate") && !timed)) return "";
+  if (!day || (context === "planner" && !Object.hasOwn(item, "plannedDate") && !timed)) return "";
   const relative =
-    timed && day === plannedDay(item)
+    timed && day === (context === "planner" ? plannedDay(item) : referenceDay)
       ? ""
       : day === referenceDay
         ? "오늘"
@@ -231,15 +239,15 @@ export function deadlineChipLabel(item: DataRecord, referenceDay = localDay()): 
           ? "내일"
           : formatPlannerDate(day);
   const when = [relative, timed ? clockLabel(item.dueAt as number) : ""].filter(Boolean).join(" ");
-  return `마감 ${when}${isOverdue(item) ? " · 지남" : ""}`;
+  return `마감 ${when}${isOverdue(item, now) ? " · 지남" : ""}`;
 }
 
-export function isOverdue(item: DataRecord): boolean {
+export function isOverdue(item: DataRecord, now = Date.now()): boolean {
   const day = dueDay(item);
   return (
     Boolean(day) &&
     typeof item.completedAt !== "number" &&
-    (typeof item.dueAt === "number" ? item.dueAt < Date.now() : day < localDay())
+    (typeof item.dueAt === "number" ? item.dueAt < now : day < localDay(new Date(now)))
   );
 }
 

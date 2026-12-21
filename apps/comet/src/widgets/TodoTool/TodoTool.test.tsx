@@ -195,9 +195,9 @@ it("shows the full local deadline and device time zone separately from the plann
     dueAt: new Date("2026-10-08T00:30:00+09:00").getTime(),
   });
   render(<TodoTool widget={widget([item])} act={act} />);
-  expect(screen.getByText(/계획 날짜 2026-10-04 · 마감 2026년 10월 8일 00:30/).textContent).toContain(
-    "Asia/Seoul 기준",
-  );
+  expect(
+    screen.getByText(/계획 날짜 2026-10-04 · 마감 2026년 10월 8일 00:30/).textContent,
+  ).toContain("Asia/Seoul 기준");
   fireEvent.click(screen.getByRole("button", { name: "자료 검토 상세 보기" }));
   const detail = screen.getByRole("region", { name: "자료 검토 상세" });
   expect(detail.textContent).toContain("2026년 10월 8일 00:30");
@@ -242,4 +242,35 @@ it("keeps the open detail read-only and current when the original task is update
   expect(within(detail).getByText("새 메모")).toBeTruthy();
   expect(within(detail).queryByRole("textbox")).toBeNull();
   expect(act).not.toHaveBeenCalled();
+});
+
+it("orders visible rows by actual deadlines, retaining manual ties and putting completed last", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2026, 4, 10, 13, 35));
+    const input = (id: string, o: DataRecord) =>
+      task({ id, title: id, plannedDate: "2026-05-10", dueDate: null, ...o });
+    const source = widget([
+      input("완료", { completedAt: 1, dueDate: "2026-05-08" }),
+      input("미정1", {}),
+      input("내일", { dueAt: new Date(2026, 4, 11, 13, 30).getTime(), plannedDate: "2026-05-11" }),
+      input("미정2", {}),
+      input("오늘", { dueDate: "2026-05-10" }),
+      input("지남", { dueAt: new Date(2026, 4, 10, 13, 30).getTime() }),
+      input("곧", { dueAt: new Date(2026, 4, 10, 13, 36).getTime() }),
+    ]);
+    render(<TodoTool widget={source} act={act} />);
+    const names = () =>
+      screen
+        .getAllByRole("article")
+        .map((el) => within(el).getByRole("checkbox").getAttribute("aria-label"));
+    expect(names()).toEqual(["지남", "곧", "오늘", "내일", "미정1", "미정2", "완료"]);
+    expect(screen.getByText("마감 13:30 · 지남")).toBeTruthy();
+    expect(screen.getByText("마감 내일 13:30")).toBeTruthy();
+    expect(screen.getByText("마감 오늘")).toBeTruthy();
+    reactAct(() => vi.advanceTimersByTime(60001));
+    expect(screen.getByText("마감 13:36 · 지남")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

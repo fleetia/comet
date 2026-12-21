@@ -1,4 +1,4 @@
-import { Button, Checkbox, FormField, Select, Textarea, TextInput } from "@comet/ui";
+import { Button, Checkbox, DeadlineChip, FormField, Select, Textarea, TextInput } from "@comet/ui";
 import { Rule } from "../../primitives";
 import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import {
@@ -12,7 +12,15 @@ import {
 } from "../toolData";
 import type { WidgetView } from "../types";
 import { WidgetDragHandle } from "../WidgetDragHandle";
-import { deviceTimeZone, dueLabel, plannedDay, repeatLabel } from "../Planner/plannerData";
+import {
+  deadlineChipLabel,
+  deviceTimeZone,
+  dueLabel,
+  isOverdue,
+  plannedDay,
+  repeatLabel,
+} from "../Planner/plannerData";
+import { compareTodoUrgency, useDeadlineClock } from "./todoDeadlines";
 import * as c from "../../common.css";
 import * as s from "../tools.css";
 import * as todo from "./todoTool.css";
@@ -23,6 +31,8 @@ export function TodoTool({ widget, act }: Props): ReactElement {
   const d = record(widget.data),
     items = rows(d.items),
     lists = rows(d.lists);
+  const now = useDeadlineClock(d.items);
+  const today = localDay(new Date(now));
   const titleInput = useRef<HTMLInputElement>(null);
   const options = useRef<HTMLDetailsElement>(null);
   const detailId = useId();
@@ -117,23 +127,25 @@ export function TodoTool({ widget, act }: Props): ReactElement {
       setCompletedNotice(null);
     }
   }, [completedNotice, lastCompleted, widget.revision]);
-  const shown = items.filter((item) => {
-    if (visibleList !== "all" && item.listId !== visibleList) {
-      return false;
-    }
-    switch (filter) {
-      case "routine":
-        return ["daily", "weekly", "monthly"].includes(text(item.repeat));
-      case "today":
-        return plannedDay(item) === localDay();
-      case "shopping":
-        return lists.some((l) => l.id === item.listId && text(l.name).includes("장보기"));
-      case "wrap":
-        return item.completedAt === null;
-      default:
-        return true;
-    }
-  });
+  const shown = items
+    .filter((item) => {
+      if (visibleList !== "all" && item.listId !== visibleList) {
+        return false;
+      }
+      switch (filter) {
+        case "routine":
+          return ["daily", "weekly", "monthly"].includes(text(item.repeat));
+        case "today":
+          return plannedDay(item) === today;
+        case "shopping":
+          return lists.some((l) => l.id === item.listId && text(l.name).includes("장보기"));
+        case "wrap":
+          return item.completedAt === null;
+        default:
+          return true;
+      }
+    })
+    .sort((a, b) => compareTodoUrgency(a, b, now));
   return (
     <div className={todo.root}>
       <form
@@ -343,6 +355,11 @@ export function TodoTool({ widget, act }: Props): ReactElement {
               >
                 {text(item.title)}
               </Button>
+              {deadlineChipLabel(item, today, "list", now) && (
+                <DeadlineChip overdue={isOverdue(item, now)}>
+                  {deadlineChipLabel(item, today, "list", now)}
+                </DeadlineChip>
+              )}
             </div>
             <div className={todo.itemActions}>
               <WidgetDragHandle
