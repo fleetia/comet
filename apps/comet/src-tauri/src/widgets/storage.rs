@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, path::Path};
 
 type Result<T> = std::result::Result<T, String>;
+mod todo_delete;
+
 type RefreshCandidate = (String, i64, Option<i64>, bool);
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -17,6 +19,8 @@ id TEXT PRIMARY KEY,kind TEXT UNIQUE NOT NULL,version INTEGER NOT NULL,
 installed INTEGER NOT NULL,enabled INTEGER NOT NULL,revision INTEGER NOT NULL,
 data TEXT NOT NULL,error TEXT);
 CREATE TABLE IF NOT EXISTS widget_requests(id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL);
+CREATE TEMP TABLE IF NOT EXISTS todo_delete_undo(
+instance_id TEXT PRIMARY KEY, undo_key TEXT NOT NULL, expires INTEGER NOT NULL, receipt TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS widget_request_results(request_id TEXT PRIMARY KEY,created_id TEXT);
 CREATE TABLE IF NOT EXISTS widget_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
 id TEXT UNIQUE NOT NULL,instance_id TEXT NOT NULL,data TEXT NOT NULL,pending INTEGER NOT NULL);
@@ -800,7 +804,9 @@ pub(crate) fn execute_in_transaction(
             return Err("현재 조회할 수 있는 일정을 선택해 주세요.".into());
         }
     }
-    let effect = if instance.kind == "preparation" && request.action == "check-promote" {
+    let effect = if instance.kind == "todo" && request.action == "restore-deleted" {
+        todo_delete::restore(tx, &instance, &request.input, now)?
+    } else if instance.kind == "preparation" && request.action == "check-promote" {
         promote_preparation_check(tx, &instance, request, &mut related, now, entropy)?
     } else if instance.kind == "preparation"
         && request.action == "create"
@@ -810,6 +816,9 @@ pub(crate) fn execute_in_transaction(
     } else {
         super::act(&instance, request, &related, now, entropy)?
     };
+    if instance.kind == "todo" && request.action == "delete" && request.input.get("undoKey").is_some() {
+        todo_delete::remember(tx, &instance, &request.input, now)?;
+    }
     apply_effect(tx, instance, effect, now)?;
     tx.execute(
         "INSERT INTO widget_requests VALUES(?1,?2)",

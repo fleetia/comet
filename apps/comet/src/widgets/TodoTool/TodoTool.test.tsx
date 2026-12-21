@@ -195,9 +195,9 @@ it("shows the full local deadline and device time zone separately from the plann
     dueAt: new Date("2026-10-08T00:30:00+09:00").getTime(),
   });
   render(<TodoTool widget={widget([item])} act={act} />);
-  expect(screen.getByText(/계획 날짜 2026-10-04 · 마감 2026년 10월 8일 00:30/).textContent).toContain(
-    "Asia/Seoul 기준",
-  );
+  expect(
+    screen.getByText(/계획 날짜 2026-10-04 · 마감 2026년 10월 8일 00:30/).textContent,
+  ).toContain("Asia/Seoul 기준");
   fireEvent.click(screen.getByRole("button", { name: "자료 검토 상세 보기" }));
   const detail = screen.getByRole("region", { name: "자료 검토 상세" });
   expect(detail.textContent).toContain("2026년 10월 8일 00:30");
@@ -242,4 +242,33 @@ it("keeps the open detail read-only and current when the original task is update
   expect(within(detail).getByText("새 메모")).toBeTruthy();
   expect(within(detail).queryByRole("textbox")).toBeNull();
   expect(act).not.toHaveBeenCalled();
+});
+
+it("offers undo only for a successful deletion and consumes it after restoration", async () => {
+  const view = render(<TodoTool widget={widget()} act={act} />);
+  act.mockResolvedValueOnce(false);
+  await reactAct(async () => fireEvent.click(screen.getByRole("button", { name: "삭제" })));
+  expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
+  await reactAct(async () => fireEvent.click(screen.getByRole("button", { name: "삭제" })));
+  const receipt = act.mock.calls[1][1]?.undoKey;
+  expect(typeof receipt).toBe("string");
+  expect(screen.getByRole("button", { name: "되돌리기" })).toHaveProperty("disabled", true);
+  view.rerender(<TodoTool widget={widget([], 2)} act={act} />);
+  await reactAct(async () => fireEvent.click(screen.getByRole("button", { name: "되돌리기" })));
+  expect(act).toHaveBeenLastCalledWith("restore-deleted", { undoKey: receipt });
+  expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
+});
+
+it("expires the undo notice without a second destructive action", async () => {
+  vi.useFakeTimers();
+  try {
+    const view = render(<TodoTool widget={widget()} act={act} />);
+    await reactAct(async () => fireEvent.click(screen.getByRole("button", { name: "삭제" })));
+    view.rerender(<TodoTool widget={widget([], 2)} act={act} />);
+    reactAct(() => vi.advanceTimersByTime(8001));
+    expect(screen.queryByRole("button", { name: "되돌리기" })).toBeNull();
+    expect(act).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

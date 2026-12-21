@@ -234,7 +234,7 @@ fn id(now: i64, entropy: u64) -> String {
 fn missing() -> String {
     "항목을 찾을 수 없어요.".into()
 }
-fn capacity(len: usize) -> Result<(), String> {
+pub(super) fn capacity(len: usize) -> Result<(), String> {
     if len >= 2000 {
         Err("항목은 2000개까지 저장할 수 있어요.".into())
     } else {

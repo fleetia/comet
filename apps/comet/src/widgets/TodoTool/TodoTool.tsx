@@ -34,6 +34,41 @@ export function TodoTool({ widget, act }: Props): ReactElement {
     title: string;
     revision: number;
   } | null>(null);
+  const [removed, setRemoved] = useState<{
+    key: string;
+    id: string;
+    title: string;
+    widgetId: string;
+  } | null>(null);
+  const deletionPending = useRef(false);
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
+  async function changeDeletion(item?: DataRecord): Promise<void> {
+    if (deletionPending.current || (!item && (!removed || removed.widgetId !== widget.id))) return;
+    deletionPending.current = true;
+    setDeleting(true);
+    try {
+      if (item) {
+        const id = text(item.id),
+          key = crypto.randomUUID();
+        if (await act("delete", { id, undoKey: key })) {
+          setRemoved({ key, id, title: text(item.title), widgetId: widget.id });
+          if (editing === id) resetDraft();
+          setExpanded((previous) => (previous === id ? null : previous));
+          setRollover((previous) => previous.filter((value) => value !== id));
+        }
+      } else if (removed && (await act("restore-deleted", { undoKey: removed.key }))) {
+        setRemoved(null);
+      }
+    } finally {
+      deletionPending.current = false;
+      setDeleting(false);
+    }
+  }
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
   const [visibleList, setVisibleList] = useState("all");
@@ -296,6 +331,27 @@ export function TodoTool({ widget, act }: Props): ReactElement {
         진행 중 {items.filter((item) => item.completedAt === null).length} · 완료{" "}
         {items.filter((item) => typeof item.completedAt === "number").length}
       </p>
+      {removed && removed.widgetId === widget.id && (
+        <div className={todo.completionNotice}>
+          <p role="status">‘{removed.title}’을 지웠어요.</p>
+          <Button
+            size="small"
+            variant="ghost"
+            disabled={deleting || items.some((item) => item.id === removed.id)}
+            onClick={() => void changeDeletion()}
+          >
+            되돌리기
+          </Button>
+          <Button
+            size="small"
+            variant="ghost"
+            onClick={() => setRemoved(null)}
+            aria-label="삭제 알림 닫기"
+          >
+            닫기
+          </Button>
+        </div>
+      )}
       {completedNotice &&
         lastCompleted &&
         (widget.revision === completedNotice.revision ||
@@ -355,7 +411,8 @@ export function TodoTool({ widget, act }: Props): ReactElement {
               <Button
                 variant="ghost"
                 size="small"
-                onClick={() => void act("delete", { id: text(item.id) })}
+                disabled={deleting}
+                onClick={() => void changeDeletion(item)}
               >
                 삭제
               </Button>
