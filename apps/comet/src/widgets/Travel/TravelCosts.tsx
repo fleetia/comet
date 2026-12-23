@@ -1,13 +1,15 @@
 import type { ReactElement } from "react";
-import { Button, TripInfoRow } from "@comet/ui";
+import { Button, LedgerCategorySummary, TripInfoRow } from "@comet/ui";
+import type { DiaryLedgerCategory } from "../Planner/diaryLedgerTypes";
 import { won } from "../Planner/diaryLedgerData";
 import { dayLabel } from "./travelData";
-import { costSummary, formatAmount, personName, settle, toWon } from "./travelMoney";
+import { costSummary, formatAmount, paidBreakdown, personName, settle, toWon } from "./travelMoney";
 import type { Expense, Transfer, TripData } from "./travelTypes";
 import * as s from "./travel.css";
 
 export function TravelCosts({
   trip,
+  categories,
   busy,
   onAdd,
   onEdit,
@@ -15,6 +17,7 @@ export function TravelCosts({
   onUndoSent,
 }: {
   trip: TripData;
+  categories: DiaryLedgerCategory[];
   busy: boolean;
   onAdd: () => void;
   onEdit: (expense: Expense) => void;
@@ -22,6 +25,7 @@ export function TravelCosts({
   onUndoSent: (transfer: Transfer) => void;
 }): ReactElement {
   const summary = costSummary(trip);
+  const breakdown = paidBreakdown(trip.expenses);
   const settlements = settle(trip);
   const onsite = trip.expenses.filter((expense) => !expense.paid);
   const people = trip.people.length + 1;
@@ -53,6 +57,26 @@ export function TravelCosts({
           } · 아직 결제한 돈에 포함하지 않았어요.`}
           value={won(summary.onsite)}
         />
+      )}
+      {breakdown.categories.length > 0 && (
+        <div className={s.columns}>
+          <LedgerCategorySummary
+            title="분류별 결제 금액"
+            items={breakdown.categories.map(([id, amount]) => {
+              const category = categories.find((item) => item.id === id);
+              return {
+                id, label: category?.name ?? "미분류", category: category?.color ?? "living",
+                amount, amountLabel: won(amount),
+              };
+            })}
+          />
+          <section className={s.list} aria-label="날짜별 결제 금액">
+            <h3 className={s.sectionTitle}>날짜별 결제 금액</h3>
+            {breakdown.dates.map(([date, amount]) => (
+              <TripInfoRow key={date} className={s.row} title={dayLabel(date)} value={won(amount)} />
+            ))}
+          </section>
+        </div>
       )}
       <section className={s.list} aria-label="정산">
         <h3 className={s.sectionTitle}>정산</h3>

@@ -161,6 +161,22 @@ export function costSummary(trip: TripData): CostSummary {
   };
 }
 
+/** Group only money already paid, using the ledger's per-expense KRW rounding. */
+export function paidBreakdown(expenses: readonly Expense[]) {
+  const categories = new Map<string, number>();
+  const dates = new Map<string, number>();
+  for (const expense of expenses) {
+    if (!expense.paid) continue;
+    const value = toWon(expense.amount, expense.currency, expense.rate);
+    categories.set(expense.category, (categories.get(expense.category) ?? 0) + value);
+    dates.set(expense.date, (dates.get(expense.date) ?? 0) + value);
+  }
+  return {
+    categories: [...categories].sort(([a, x], [b, y]) => y - x || a.localeCompare(b)),
+    dates: [...dates].sort(([a], [b]) => a.localeCompare(b)),
+  };
+}
+
 export function maskConfirmation(value: string): string {
   const visible = value.replace(/\s/g, "");
   if (!visible) return "";

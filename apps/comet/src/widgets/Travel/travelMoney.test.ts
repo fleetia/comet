@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   balances,
   costSummary,
+  paidBreakdown,
   formatAmount,
   lastRate,
   maskConfirmation,
@@ -207,5 +208,24 @@ describe("conserved weighted shares", () => {
         expect(Math.abs(allocated[index] - (amount * share.weight) / 21)).toBeLessThan(1);
       }
     }
+  });
+});
+
+describe("paidBreakdown", () => {
+  it("groups by editor category and expense date after per-expense conversion; unpaid plans are separate", () => {
+    const expenses = [
+      expense({date: "2026-10-25", category: "custom", amount: 2, currency: "JPY", rate: 91500}),
+      expense({amount: 1000}), expense({amount: 100}), expense({date: "2026-10-25", amount: 200}),
+      expense({paid: false, category: "hotel", amount: 15000}),
+    ];
+    expect(paidBreakdown(expenses)).toEqual({
+      categories: [["food", 1300], ["custom", 18]],
+      dates: [["2026-10-24", 1100], ["2026-10-25", 218]],
+    });
+    expect(costSummary(trip(expenses))).toMatchObject({paid: 1318, onsite: 15000});
+  });
+  it("keeps unpaid-only trips empty and zero-cost records finite", () => {
+    expect(paidBreakdown([expense({paid: false})])).toEqual({categories: [], dates: []});
+    expect(paidBreakdown([expense({amount: 0})]).categories).toEqual([["food", 0]]);
   });
 });
