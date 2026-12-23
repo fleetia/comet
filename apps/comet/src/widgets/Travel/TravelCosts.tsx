@@ -25,7 +25,7 @@ export function TravelCosts({
   onUndoSent: (transfer: Transfer) => void;
 }): ReactElement {
   const summary = costSummary(trip);
-  const breakdown = paidBreakdown(trip.expenses);
+  const breakdown = paidBreakdown(trip.expenses, new Set(categories.map(({ id }) => id)));
   const settlements = settle(trip);
   const onsite = trip.expenses.filter((expense) => !expense.paid);
   const people = trip.people.length + 1;
@@ -65,7 +65,7 @@ export function TravelCosts({
             items={breakdown.categories.map(([id, amount]) => {
               const category = categories.find((item) => item.id === id);
               return {
-                id, label: category?.name ?? "미분류", category: category?.color ?? "living",
+                id, label: category?.name ?? "기타", category: category?.color ?? "living",
                 amount, amountLabel: won(amount),
               };
             })}
