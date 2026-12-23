@@ -1,11 +1,51 @@
-import type { ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Button, LedgerCategorySummary, TripInfoRow } from "@comet/ui";
 import type { DiaryLedgerCategory } from "../Planner/diaryLedgerTypes";
 import { won } from "../Planner/diaryLedgerData";
 import { dayLabel } from "./travelData";
-import { costSummary, formatAmount, paidBreakdown, personName, settle, toWon } from "./travelMoney";
+import { costSummary, formatAmount, paidBreakdown, personName, settle, settlementText, toWon } from "./travelMoney";
 import type { Expense, Transfer, TripData } from "./travelTypes";
 import * as s from "./travel.css";
+
+function CopySettlement({ trip }: { trip: TripData }): ReactElement {
+  const [message, setMessage] = useState("");
+  const attempt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      attempt.current++;
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  async function copy() {
+    const current = ++attempt.current;
+    clearTimeout(timer.current);
+    setMessage("");
+    let feedback: string;
+    try {
+      await navigator.clipboard.writeText(settlementText(trip));
+      feedback = "정산 내용을 복사했어요.";
+    } catch {
+      feedback = "복사하지 못했어요. 클립보드 권한을 확인해 주세요.";
+    }
+    if (current !== attempt.current) return;
+    setMessage(feedback);
+    timer.current = setTimeout(() => setMessage(""), 3500);
+  }
+
+  return (
+    <div className={s.actions}>
+      <Button variant="ghost" size="small" onClick={copy}>
+        정산 내용 복사
+      </Button>
+      <span className={s.caption} role="status">
+        {message}
+      </span>
+    </div>
+  );
+}
 
 export function TravelCosts({
   trip,
@@ -81,6 +121,7 @@ export function TravelCosts({
       )}
       <section className={s.list} aria-label="정산">
         <h3 className={s.sectionTitle}>정산</h3>
+        {trip.people.length > 0 && <CopySettlement key={trip.travel.id} trip={trip} />}
         {settlements.map((item) => (
           <div key={`${item.from}:${item.to}`} className={s.settleRow}>
             <TripInfoRow

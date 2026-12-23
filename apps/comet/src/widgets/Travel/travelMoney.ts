@@ -1,4 +1,5 @@
 import { won } from "../Planner/diaryLedgerData";
+import { dayLabel } from "./travelData";
 import type { Expense, TripData } from "./travelTypes";
 
 export const ME = "me";
@@ -182,4 +183,19 @@ export function maskConfirmation(value: string): string {
   const visible = value.replace(/\s/g, "");
   if (!visible) return "";
   return `•••• ${visible.slice(-4)}`;
+}
+
+/** Share only the same totals, people and transfers visible in the settlement view. */
+export function settlementText(trip: TripData): string {
+  const { paid, perPerson } = costSummary(trip);
+  const line = ({ from, to, amount }: Settlement) =>
+    `${personName(trip, from)} → ${personName(trip, to)} ${won(amount)}`;
+  const rows = [
+    ...settle(trip).map((item) => `${line(item)} · 보낼 돈`),
+    ...trip.transfers.map((transfer) => `${line(transfer)} · ${dayLabel(transfer.date)} 보냄`),
+  ];
+  return [
+    `${trip.travel.title} · 총 ${won(paid)} · 1인당 ${won(perPerson)}`,
+    ...(rows.length ? rows : ["보낼 돈이 없어요."]),
+  ].join("\n");
 }

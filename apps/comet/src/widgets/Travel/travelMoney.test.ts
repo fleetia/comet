@@ -9,6 +9,7 @@ import {
   parseAmount,
   parseRate,
   settle,
+  settlementText,
   shareOf,
   toWon,
 } from "./travelMoney";
@@ -238,5 +239,23 @@ it("groups two deleted categories with other", () => {
   ], new Set(["other"]))).toEqual({
     categories: [["other", 6000]],
     dates: [["2026-10-24", 6000]],
+  });
+});
+
+describe("settlement copy", () => {
+  it("copies remaining and previously sent shares without including unpaid costs or memos", () => {
+    const data = trip(
+      [
+        expense({ amount: 30000, shares: [{ person: "mom", weight: 1 }], memo: "개인 메모" }),
+        expense({ amount: 90000, paid: false }),
+      ],
+      [{ id: "sent", travelId: "jeju", from: "mom", to: "me", amount: 12000, date: "2026-10-24" }],
+    );
+    expect(settlementText(data)).toBe(
+      "제주 가족 여행 · 총 30,000원 · 1인당 10,000원\n엄마 → 나 18,000원 · 보낼 돈\n엄마 → 나 12,000원 · 10월 24일 (토) 보냄",
+    );
+  });
+  it("states there is no transfer for an empty trip", () => {
+    expect(settlementText(trip([]))).toContain("총 0원 · 1인당 0원\n보낼 돈이 없어요.");
   });
 });

@@ -106,7 +106,18 @@ export const footerRow = style({
   fontSize: 12,
 });
 export const weight = style({ width: 72 });
-export const settleRow = style({ display: "flex", alignItems: "center", gap: 10 });
+export const settleRow = style({
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  "@media": {
+    "(max-width: 860px)": {
+      flexDirection: "column",
+      alignItems: "flex-end",
+      gap: tokens["spacing/space-8"],
+    },
+  },
+});
 export const spreadActions = style({ display: "flex", justifyContent: "space-between", gap: 8 });
 export const LIST_COLORS = ["blue", "coral", "green", "violet", "yellow", "pink", "gray"] as const;
 export const dot = style({
