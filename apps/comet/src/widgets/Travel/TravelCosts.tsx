@@ -62,6 +62,7 @@ export function TravelCosts({
         <div className={s.columns}>
           <LedgerCategorySummary
             title="분류별 결제 금액"
+            style={{ width: "100%" }}
             items={breakdown.categories.map(([id, amount]) => {
               const category = categories.find((item) => item.id === id);
               return {
