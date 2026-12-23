@@ -369,6 +369,7 @@ export function Travel({ onClose }: { onClose?: () => void } = {}): ReactElement
       case "costs":
         return (
           <TravelCosts
+            categories={categories}
             trip={current}
             busy={busy}
             onAdd={() => setEditing({ kind: "expense", trip: current })}
