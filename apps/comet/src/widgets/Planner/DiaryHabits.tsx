@@ -278,16 +278,26 @@ export function DiaryHabits({
                       : "daily",
                 days: dates.map((day) => dayData(habit, day)),
                 summary:
-                  period === "week"
-                    ? `${summary.recent}/${habit.weeklyGoal}`
-                    : `${summary.month}일`,
+                  summary.weekCount !== undefined
+                    ? `이번 주 ${summary.weekCount}/${habit.weeklyGoal}`
+                    : period === "week"
+                      ? `${summary.recent}/${habit.weeklyGoal}`
+                      : `${summary.month}일`,
                 detail:
-                  habit.mode === "count"
-                    ? `오늘 ${checkFor(habit, localDay())?.count ?? 0}회`
-                    : `연속 ${summary.streak}일`,
+                  summary.weekCount !== undefined
+                    ? `연속 ${summary.streak}주`
+                    : habit.mode === "count"
+                      ? `오늘 ${checkFor(habit, localDay())?.count ?? 0}회`
+                      : `연속 ${summary.streak}일`,
               };
             })}
-            summaryLabel={period === "week" ? "최근 7일" : `${Number(date.slice(5, 7))}월`}
+            summaryLabel={
+              visible.some((h) => h.weeklyGoal < h.weekdays.length)
+                ? "요약"
+                : period === "week"
+                  ? "최근 7일"
+                  : `${Number(date.slice(5, 7))}월`
+            }
             onHabitDayChange={(id, day) => {
               const habit = habits.find((value) => value.id === id);
               if (habit) void record(habit, day.id);
@@ -344,16 +354,19 @@ export function DiaryHabits({
             <div className={s.statistics}>
               <div className={s.stat}>
                 <strong className={s.statValue}>
-                  {stats.recent}/{selected.weeklyGoal}
+                  {stats.weekCount ?? stats.recent}/{selected.weeklyGoal}
                 </strong>
-                <span>최근 7일</span>
+                <span>{stats.weekCount !== undefined ? "이번 주" : "최근 7일"}</span>
               </div>
               <div className={s.stat}>
                 <strong className={s.statValue}>{stats.month}일</strong>
                 <span>{Number(date.slice(5, 7))}월</span>
               </div>
               <div className={s.stat}>
-                <strong className={s.statValue}>{stats.longest}일</strong>
+                <strong className={s.statValue}>
+                  {stats.longest}
+                  {stats.weekCount !== undefined ? "주" : "일"}
+                </strong>
                 <span>최장 연속</span>
               </div>
             </div>
@@ -651,7 +664,10 @@ export function DiaryHabits({
               onClick={async () => {
                 if (
                   confirmDelete &&
-                  (await run("habit-delete", { id: confirmDelete.id, expectedHabit: confirmDelete }))
+                  (await run("habit-delete", {
+                    id: confirmDelete.id,
+                    expectedHabit: confirmDelete,
+                  }))
                 )
                   setConfirmDelete(null);
               }}

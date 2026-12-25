@@ -1,6 +1,6 @@
 import type { HabitDayState } from "@comet/ui";
 import { localDay } from "../toolData";
-import { dayDate, moveDay } from "./plannerData";
+import { dayDate, moveDay, periodAnchor } from "./plannerData";
 import type { DiaryHabit, DiaryHabitCheck } from "./diaryHabitTypes";
 
 export function habitScheduled(habit: DiaryHabit, date: string): boolean {
@@ -35,6 +35,32 @@ function adjacentScheduled(habit: DiaryHabit, date: string, direction: 1 | -1): 
   return "";
 }
 
+// The first partial week uses the same target; days before the habit began do not count.
+function weeklyStatistics(habit: DiaryHabit, doneDates: string[], asOf: string) {
+  const week = periodAnchor("week", asOf);
+  const counts = new Map<string, number>();
+  // doneDates is already deduplicated, in date order, and capped at asOf.
+  for (const day of doneDates) {
+    if (!habitScheduled(habit, day)) continue;
+    const anchor = periodAnchor("week", day);
+    counts.set(anchor, (counts.get(anchor) ?? 0) + 1);
+  }
+  let run = 0;
+  let longest = 0;
+  let last = "";
+  for (const [anchor, count] of counts) {
+    if (count < habit.weeklyGoal) continue;
+    run = last && moveDay(last, 7) === anchor ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    last = anchor;
+  }
+  return {
+    weekCount: counts.get(week) ?? 0,
+    streak: last === week || last === moveDay(week, -7) ? run : 0,
+    longest,
+  };
+}
+
 export function habitStatistics(
   habit: DiaryHabit,
   checks: DiaryHabitCheck[],
@@ -44,6 +70,7 @@ export function habitStatistics(
   month: number;
   streak: number;
   longest: number;
+  weekCount?: number;
 } {
   const effectiveDate = date > localDay() ? localDay() : date;
   const doneDates = [
@@ -58,6 +85,13 @@ export function habitStatistics(
         .map((check) => check.date),
     ),
   ].sort();
+  const totals = {
+    recent: doneDates.filter((day) => day >= moveDay(date, -6)).length,
+    month: doneDates.filter((day) => day.startsWith(date.slice(0, 7))).length,
+  };
+  if (habit.weeklyGoal < habit.weekdays.length) {
+    return { ...totals, ...weeklyStatistics(habit, doneDates, effectiveDate) };
+  }
   let consecutive = 0;
   let longest = 0;
   let previous = "";
@@ -75,8 +109,7 @@ export function habitStatistics(
         ? adjacentScheduled(habit, effectiveDate, -1)
         : effectiveDate;
   return {
-    recent: doneDates.filter((day) => day >= moveDay(date, -6)).length,
-    month: doneDates.filter((day) => day.startsWith(date.slice(0, 7))).length,
+    ...totals,
     streak: previous === lastExpected ? consecutive : 0,
     longest,
   };

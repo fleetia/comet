@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import weeklyFixture from "./__fixtures__/weekly-habit.json";
 import { DiaryHabits } from "./DiaryHabits";
 import { habitMonthDates, habitStatistics } from "./diaryHabitData";
 import type { DiaryHabit } from "./diaryHabitTypes";
@@ -207,5 +208,45 @@ describe("diary habit recording", () => {
     ).toBe(0);
     expect(habitMonthDates("2024-02-15").filter(Boolean)).toHaveLength(29);
     expect(habitMonthDates("2026-01-03").slice(0, 4)).toEqual([null, null, null, "2026-01-01"]);
+  });
+});
+
+describe("weekly goals", () => {
+  const weekly = {
+    ...habit,
+    startDate: weeklyFixture.startDate,
+    weekdays: weeklyFixture.weekdays,
+    weeklyGoal: weeklyFixture.weeklyGoal,
+    mode: "count" as const,
+    target: 2,
+  };
+  const checks = weeklyFixture.dates.map((date) => ({
+    date,
+    habitId: habit.id,
+    status: "done" as const,
+    count: 2,
+  }));
+  it("matches day-qualified weekly progress across the year, a partial first week, and a missed week", () => {
+    for (const [date, weekCount, streak, longest] of weeklyFixture.observations) {
+      expect(
+        habitStatistics(
+          weekly,
+          [...checks, { date: "2026-01-13", habitId: habit.id, status: "done", count: 1 }],
+          String(date),
+        ),
+      ).toMatchObject({ weekCount, streak, longest });
+    }
+  });
+  it("shows progress as of the selected day, including count-mode habits", () => {
+    render(
+      <DiaryHabits
+        state={{ ...empty, habits: [weekly], habitChecks: checks }}
+        date="2026-01-12"
+        busy={false}
+        onAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("이번 주 1/2")).toBeTruthy();
+    expect(screen.getByText("연속 3주")).toBeTruthy();
   });
 });
