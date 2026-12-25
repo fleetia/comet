@@ -336,3 +336,30 @@ it("changes the monthly budget with a settings snapshot and protects categories 
     }),
   );
 });
+
+it("shows the allowance and a matched comparison on the real ledger budget card, but only the full comparison in a past month", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(2026, 11, 25, 12));
+    const demo = {
+      ...state,
+      ledgerSettings: { ...DEFAULT_LEDGER_SETTINGS, monthlyBudget: 75000 },
+      ledgerEntries: [
+        { ...entry, date: "2026-12-09", amount: 12000 },
+        { ...entry, id: "nov", date: "2026-11-20", amount: 18000 },
+        { ...entry, id: "oct", date: "2026-10-31", amount: 12000 },
+      ],
+    };
+    const props = { state: demo, busy: false, onAction: vi.fn<DiaryAction>() };
+    const view = render(<DiaryLedger {...props} date="2026-12-01" />);
+    const card = screen.getByRole("region", { name: "12월 지출" });
+    expect(card.textContent).toContain("오늘부터 하루 약 9,000원");
+    expect(card.textContent).toContain("지난달 이맘때보다 6,000원 덜 썼어요");
+    view.rerender(<DiaryLedger {...props} date="2026-11-01" />);
+    const prior = screen.getByRole("region", { name: "11월 지출" });
+    expect(prior.textContent).not.toContain("오늘부터 하루");
+    expect(prior.textContent).toContain("전달보다 6,000원 더 썼어요");
+  } finally {
+    vi.useRealTimers();
+  }
+});

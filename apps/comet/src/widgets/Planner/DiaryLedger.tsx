@@ -15,6 +15,7 @@ import {
 } from "@comet/ui";
 import { errorText } from "../../hooks/useSnapshot";
 import { localDay, type DataRecord } from "../toolData";
+import { useLocalToday } from "../useLocalToday";
 import type { DiaryAction, DiaryState } from "./diaryTypes";
 import {
   DEFAULT_LEDGER_SETTINGS,
@@ -27,6 +28,7 @@ import {
   ledgerAmount,
   ledgerOccurrences,
   monthEnd,
+  monthlyBudgetInsights,
   recurringDescription,
   won,
 } from "./diaryLedgerData";
@@ -109,6 +111,15 @@ export function DiaryLedger({
     () => ledgerOccurrences(recurring, monthStart(date), monthEnd(date)),
     [recurring, date],
   );
+  const today = useLocalToday();
+  const { dailyAllowance, spendingChange } = monthlyBudgetInsights(
+    date,
+    today,
+    entries,
+    settings,
+    monthlyOccurrences,
+  );
+  const comparisonPeriod = date.slice(0, 7) === today.slice(0, 7) ? "지난달 이맘때" : "전달";
   const planned = monthlyOccurrences.reduce((total, value) => total + value.rule.amount, 0);
   const upcoming = useMemo(
     () => ledgerOccurrences(recurring, localDay(), moveDay(localDay(), 366)),
@@ -480,7 +491,26 @@ export function DiaryLedger({
                     ? `${won(Math.abs(settings.monthlyBudget - spent))} ${spent > settings.monthlyBudget ? "초과" : "남음"}`
                     : undefined
                 }
-                detail={`수입 ${won(sum(monthly.filter((entry) => entry.kind === "income")))} · 고정비 ${settings.includeRecurring ? "포함" : "제외"}`}
+                detail={
+                  <>
+                    수입 {won(sum(monthly.filter((entry) => entry.kind === "income")))} · 고정비{" "}
+                    {settings.includeRecurring ? "포함" : "제외"}
+                    {dailyAllowance !== null && (
+                      <>
+                        <br />
+                        오늘부터 하루 약 {won(dailyAllowance)}
+                      </>
+                    )}
+                    {spendingChange !== null && (
+                      <>
+                        <br />
+                        {spendingChange === 0
+                          ? `${comparisonPeriod}${comparisonPeriod === "전달" ? "과" : "와"} 지출이 같아요.`
+                          : `${comparisonPeriod}보다 ${won(Math.abs(spendingChange))} ${spendingChange > 0 ? "더" : "덜"} 썼어요.`}
+                      </>
+                    )}
+                  </>
+                }
               />
               <section className={s.card}>
                 <div className={s.row}>

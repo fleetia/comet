@@ -1,6 +1,11 @@
 import { localDay } from "../toolData";
-import { dayDate, moveDay } from "./plannerData";
-import { MAX_LEDGER_AMOUNT, type RecurringExpense } from "./diaryLedgerTypes";
+import { dayDate, moveDay, movePeriod } from "./plannerData";
+import {
+  MAX_LEDGER_AMOUNT,
+  type LedgerEntry,
+  type LedgerSettings,
+  type RecurringExpense,
+} from "./diaryLedgerTypes";
 
 export function ledgerAmount(value: string): number | null {
   const raw = value.trim();
@@ -71,6 +76,62 @@ export function ledgerOccurrences(
   }
   return result.sort((a, b) => a.date.localeCompare(b.date) || a.rule.id.localeCompare(b.rule.id));
 }
+/** Actual spending is compared over matching dates; only the allowance reserves unposted bills. */
+export function monthlyBudgetInsights(
+  month: string,
+  today: string,
+  entries: LedgerEntry[],
+  settings: Pick<LedgerSettings, "monthlyBudget" | "includeRecurring">,
+  occurrences: LedgerOccurrence[],
+) {
+  const start = month.slice(0, 7) + "-01";
+  const end = monthEnd(start);
+  const previousStart = movePeriod(start, "month", -1);
+  const current = start <= today && today <= end;
+  const empty = { dailyAllowance: null, spendingChange: null };
+  if (start > today) return empty;
+  const previousEnd = monthEnd(previousStart);
+  const sameDay = previousStart.slice(0, 8) + today.slice(8);
+  const compareThrough = current && sameDay < previousEnd ? sameDay : previousEnd;
+  let actual = 0;
+  let comparable = 0;
+  let previous = 0;
+  let hasPrevious = false;
+  const posted = new Set<string>();
+  for (const entry of entries) {
+    const isPrevious = entry.date >= previousStart && entry.date <= compareThrough;
+    if (isPrevious) hasPrevious = true;
+    if (entry.recurringId && entry.occurrenceDate) {
+      posted.add(`${entry.recurringId}/${entry.occurrenceDate}`);
+    }
+    if (entry.kind !== "expense" || (!settings.includeRecurring && entry.recurringId)) continue;
+    if (isPrevious) previous += entry.amount;
+    if (entry.date >= start && entry.date <= end) {
+      actual += entry.amount;
+      if (entry.date <= today) comparable += entry.amount;
+    }
+  }
+  let dailyAllowance: number | null = null;
+  if (current && settings.monthlyBudget > 0) {
+    const reserved = settings.includeRecurring
+      ? occurrences.reduce(
+          (total, { rule, date, occurrenceDate }) =>
+            date >= start &&
+            date <= end &&
+            !posted.has(`${rule.id}/${occurrenceDate}`) &&
+            !rule.recordedDates.includes(occurrenceDate)
+              ? total + rule.amount
+              : total,
+          0,
+        )
+      : 0;
+    const available = settings.monthlyBudget - actual - reserved;
+    const remainingDays = Number(end.slice(8)) - Number(today.slice(8)) + 1;
+    if (available > 0) dailyAllowance = Math.floor(available / remainingDays);
+  }
+  return { dailyAllowance, spendingChange: hasPrevious ? comparable - previous : null };
+}
+
 export const FREQUENCIES = [
   { value: "weekly", label: "매주" },
   { value: "monthly", label: "매달" },
