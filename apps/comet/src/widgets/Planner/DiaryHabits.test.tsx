@@ -246,7 +246,27 @@ describe("weekly goals", () => {
         onAction={vi.fn()}
       />,
     );
-    expect(screen.getByText("이번 주 1/2")).toBeTruthy();
+    expect(screen.getByText("그 주 1/2")).toBeTruthy();
     expect(screen.getByText("연속 3주")).toBeTruthy();
+  });
+  it("labels both periods in a mixed table without changing the daily count", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 12, 12));
+    render(
+      <DiaryHabits
+        state={{
+          ...empty,
+          habits: [weekly, { ...habit, id: "daily", title: "산책" }],
+          habitChecks: checks,
+        }}
+        date="2026-01-12"
+        busy={false}
+        onAction={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("이번 주 1/2")).toBeTruthy();
+    expect(screen.getByText("최근 7일 0/7")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "월" }));
+    expect(screen.getByText("1월 0일")).toBeTruthy();
   });
 });

@@ -16,6 +16,7 @@ import { errorText } from "../../hooks/useSnapshot";
 import habitFeedbackBody from "../../assets/habit-feedback-body.svg";
 import habitFeedbackSpark from "../../assets/habit-feedback-spark.svg";
 import { localDay, type DataRecord } from "../toolData";
+import { periodAnchor } from "./plannerData";
 import type { DiaryAction, DiaryState } from "./diaryTypes";
 import type { DiaryHabit, DiaryHabitCheck } from "./diaryHabitTypes";
 import {
@@ -108,6 +109,10 @@ export function DiaryHabits({
     setShowArchived(habit.archived);
     setSelectedId(habit.id);
   }, [requestedHabit]);
+
+  const mixedSummary = visible.some((h) => h.weeklyGoal < h.weekdays.length);
+  const weekLabel =
+    periodAnchor("week", date) === periodAnchor("week", localDay()) ? "이번 주" : "그 주";
 
   function checkFor(habit: DiaryHabit, day: string): DiaryHabitCheck | undefined {
     return checks.find((check) => check.habitId === habit.id && check.date === day);
@@ -279,10 +284,10 @@ export function DiaryHabits({
                 days: dates.map((day) => dayData(habit, day)),
                 summary:
                   summary.weekCount !== undefined
-                    ? `이번 주 ${summary.weekCount}/${habit.weeklyGoal}`
+                    ? `${weekLabel} ${summary.weekCount}/${habit.weeklyGoal}`
                     : period === "week"
-                      ? `${summary.recent}/${habit.weeklyGoal}`
-                      : `${summary.month}일`,
+                      ? `${mixedSummary ? "최근 7일 " : ""}${summary.recent}/${habit.weeklyGoal}`
+                      : `${mixedSummary ? `${Number(date.slice(5, 7))}월 ` : ""}${summary.month}일`,
                 detail:
                   summary.weekCount !== undefined
                     ? `연속 ${summary.streak}주`
@@ -292,7 +297,7 @@ export function DiaryHabits({
               };
             })}
             summaryLabel={
-              visible.some((h) => h.weeklyGoal < h.weekdays.length)
+              mixedSummary
                 ? "요약"
                 : period === "week"
                   ? "최근 7일"
@@ -356,7 +361,7 @@ export function DiaryHabits({
                 <strong className={s.statValue}>
                   {stats.weekCount ?? stats.recent}/{selected.weeklyGoal}
                 </strong>
-                <span>{stats.weekCount !== undefined ? "이번 주" : "최근 7일"}</span>
+                <span>{stats.weekCount !== undefined ? weekLabel : "최근 7일"}</span>
               </div>
               <div className={s.stat}>
                 <strong className={s.statValue}>{stats.month}일</strong>
