@@ -112,7 +112,7 @@ export function DiaryLedger({
     [recurring, date],
   );
   const today = useLocalToday();
-  const { dailyAllowance, spendingChange } = monthlyBudgetInsights(
+  const { dailyAllowance, reservedFixedCosts, spendingChange } = monthlyBudgetInsights(
     date,
     today,
     entries,
@@ -499,6 +499,7 @@ export function DiaryLedger({
                       <>
                         <br />
                         오늘부터 하루 약 {won(dailyAllowance)}
+                        {reservedFixedCosts > 0 && ` (예정 고정비 ${won(reservedFixedCosts)} 제외)`}
                       </>
                     )}
                     {spendingChange !== null && (

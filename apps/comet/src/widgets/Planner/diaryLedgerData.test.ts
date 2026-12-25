@@ -114,6 +114,7 @@ it("matches month-to-date cutoffs regardless of the selected day and reserves al
   ];
   expect(monthlyBudgetInsights("2026-01-29", "2026-01-02", entries, settings, [])).toEqual({
     dailyAllowance: 900,
+    reservedFixedCosts: 0,
     spendingChange: -1500,
   });
 });
@@ -126,10 +127,12 @@ it("clamps a 31st to leap-day and uses the full preceding month for a closed mon
   ];
   expect(monthlyBudgetInsights("2024-03-01", "2024-03-31", entries, settings, [])).toEqual({
     dailyAllowance: 26000,
+    reservedFixedCosts: 0,
     spendingChange: 1000,
   });
   expect(monthlyBudgetInsights("2024-02-01", "2024-03-01", entries, settings, [])).toEqual({
     dailyAllowance: null,
+    reservedFixedCosts: 0,
     spendingChange: 1500,
   });
 });
@@ -150,6 +153,7 @@ it("reserves only unposted occurrences by rule ID and original date, even when t
   ];
   expect(monthlyBudgetInsights("2026-02-01", "2026-02-25", entries, settings, scheduled)).toEqual({
     dailyAllowance: 5250,
+    reservedFixedCosts: 3000,
     spendingChange: 2000,
   });
   expect(
@@ -160,7 +164,7 @@ it("reserves only unposted occurrences by rule ID and original date, even when t
       { ...settings, includeRecurring: false },
       scheduled,
     ),
-  ).toEqual({ dailyAllowance: 7250, spendingChange: 1000 });
+  ).toEqual({ dailyAllowance: 7250, reservedFixedCosts: 0, spendingChange: 1000 });
   expect(
     monthlyBudgetInsights(
       "2026-02-01",
@@ -174,7 +178,7 @@ it("reserves only unposted occurrences by rule ID and original date, even when t
 
 it("hides an unavailable allowance and suppresses comparisons with no matching prior records", () => {
   const today = "2026-12-20";
-  for (const monthlyBudget of [0, 999, 1000]) {
+  for (const monthlyBudget of [0, 999, 1000, 1001]) {
     expect(
       monthlyBudgetInsights(
         today,
@@ -183,7 +187,7 @@ it("hides an unavailable allowance and suppresses comparisons with no matching p
         { ...settings, monthlyBudget },
         [],
       ),
-    ).toEqual({ dailyAllowance: null, spendingChange: null });
+    ).toEqual({ dailyAllowance: null, reservedFixedCosts: 0, spendingChange: null });
   }
   expect(
     monthlyBudgetInsights(today, today, [], settings, [
@@ -192,6 +196,19 @@ it("hides an unavailable allowance and suppresses comparisons with no matching p
   ).toBeNull();
   expect(monthlyBudgetInsights("2027-01-01", today, [expense(today, 1000)], settings, [])).toEqual({
     dailyAllowance: null,
+    reservedFixedCosts: 0,
     spendingChange: null,
   });
 });
+
+it.each([{ kind: "income" as const }, { recurringId: "rent", occurrenceDate: "2026-11-01" }])(
+  "suppresses comparisons when prior records are not eligible expenses (%j)",
+  (fields) => {
+    const today = "2026-12-20";
+    const entries = [expense(today, 1000), expense("2026-11-01", 2000, fields)];
+    expect(
+      monthlyBudgetInsights(today, today, entries, { ...settings, includeRecurring: false }, [])
+        .spendingChange,
+    ).toBeNull();
+  },
+);

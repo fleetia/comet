@@ -88,7 +88,7 @@ export function monthlyBudgetInsights(
   const end = monthEnd(start);
   const previousStart = movePeriod(start, "month", -1);
   const current = start <= today && today <= end;
-  const empty = { dailyAllowance: null, spendingChange: null };
+  const empty = { dailyAllowance: null, reservedFixedCosts: 0, spendingChange: null };
   if (start > today) return empty;
   const previousEnd = monthEnd(previousStart);
   const sameDay = previousStart.slice(0, 8) + today.slice(8);
@@ -100,20 +100,23 @@ export function monthlyBudgetInsights(
   const posted = new Set<string>();
   for (const entry of entries) {
     const isPrevious = entry.date >= previousStart && entry.date <= compareThrough;
-    if (isPrevious) hasPrevious = true;
     if (entry.recurringId && entry.occurrenceDate) {
       posted.add(`${entry.recurringId}/${entry.occurrenceDate}`);
     }
     if (entry.kind !== "expense" || (!settings.includeRecurring && entry.recurringId)) continue;
-    if (isPrevious) previous += entry.amount;
+    if (isPrevious) {
+      hasPrevious = true;
+      previous += entry.amount;
+    }
     if (entry.date >= start && entry.date <= end) {
       actual += entry.amount;
       if (entry.date <= today) comparable += entry.amount;
     }
   }
   let dailyAllowance: number | null = null;
+  let reservedFixedCosts = 0;
   if (current && settings.monthlyBudget > 0) {
-    const reserved = settings.includeRecurring
+    reservedFixedCosts = settings.includeRecurring
       ? occurrences.reduce(
           (total, { rule, date, occurrenceDate }) =>
             date >= start &&
@@ -125,11 +128,16 @@ export function monthlyBudgetInsights(
           0,
         )
       : 0;
-    const available = settings.monthlyBudget - actual - reserved;
+    const available = settings.monthlyBudget - actual - reservedFixedCosts;
     const remainingDays = Number(end.slice(8)) - Number(today.slice(8)) + 1;
-    if (available > 0) dailyAllowance = Math.floor(available / remainingDays);
+    const allowance = Math.floor(available / remainingDays);
+    if (allowance > 0) dailyAllowance = allowance;
   }
-  return { dailyAllowance, spendingChange: hasPrevious ? comparable - previous : null };
+  return {
+    dailyAllowance,
+    reservedFixedCosts,
+    spendingChange: hasPrevious ? comparable - previous : null,
+  };
 }
 
 export const FREQUENCIES = [
