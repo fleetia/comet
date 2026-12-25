@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import weeklyFixture from "./__fixtures__/weekly-habit.json";
@@ -268,5 +269,32 @@ describe("weekly goals", () => {
     expect(screen.getByText("최근 7일 0/7")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "월" }));
     expect(screen.getByText("1월 0일")).toBeTruthy();
+  });
+  it("keeps the current-week table and detail labels when navigating into a future period", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 0, 12, 12));
+    function NavigableHabits() {
+      const [date, setDate] = useState("2026-01-12");
+      return (
+        <DiaryHabits
+          state={{ ...empty, habits: [weekly], habitChecks: checks }}
+          date={date}
+          onDateChange={setDate}
+          busy={false}
+          onAction={vi.fn()}
+        />
+      );
+    }
+    render(<NavigableHabits />);
+    fireEvent.click(screen.getByRole("button", { name: "다음 습관 기간" }));
+    expect(
+      within(screen.getByLabelText("습관 목록")).getByRole("button", { name: /2026-01-19/ }),
+    ).toBeTruthy();
+    expect(screen.getByText("이번 주 1/2")).toBeTruthy();
+    expect(screen.getByText("이번 주", { exact: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "이전 습관 기간" }));
+    fireEvent.click(screen.getByRole("button", { name: "이전 습관 기간" }));
+    expect(screen.getByText("그 주 1/2")).toBeTruthy();
+    expect(screen.getByText("그 주", { exact: true })).toBeTruthy();
   });
 });

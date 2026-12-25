@@ -111,8 +111,11 @@ export function DiaryHabits({
   }, [requestedHabit]);
 
   const mixedSummary = visible.some((h) => h.weeklyGoal < h.weekdays.length);
+  const today = localDay();
+  // The statistics stop at today even when the displayed period is in the future.
+  const statsDate = date > today ? today : date;
   const weekLabel =
-    periodAnchor("week", date) === periodAnchor("week", localDay()) ? "이번 주" : "그 주";
+    periodAnchor("week", statsDate) === periodAnchor("week", today) ? "이번 주" : "그 주";
 
   function checkFor(habit: DiaryHabit, day: string): DiaryHabitCheck | undefined {
     return checks.find((check) => check.habitId === habit.id && check.date === day);
