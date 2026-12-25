@@ -16,6 +16,7 @@ import { errorText } from "../../hooks/useSnapshot";
 import habitFeedbackBody from "../../assets/habit-feedback-body.svg";
 import habitFeedbackSpark from "../../assets/habit-feedback-spark.svg";
 import { localDay, type DataRecord } from "../toolData";
+import { periodAnchor } from "./plannerData";
 import type { DiaryAction, DiaryState } from "./diaryTypes";
 import type { DiaryHabit, DiaryHabitCheck } from "./diaryHabitTypes";
 import {
@@ -108,6 +109,13 @@ export function DiaryHabits({
     setShowArchived(habit.archived);
     setSelectedId(habit.id);
   }, [requestedHabit]);
+
+  const mixedSummary = visible.some((h) => h.weeklyGoal < h.weekdays.length);
+  const today = localDay();
+  // The statistics stop at today even when the displayed period is in the future.
+  const statsDate = date > today ? today : date;
+  const weekLabel =
+    periodAnchor("week", statsDate) === periodAnchor("week", today) ? "이번 주" : "그 주";
 
   function checkFor(habit: DiaryHabit, day: string): DiaryHabitCheck | undefined {
     return checks.find((check) => check.habitId === habit.id && check.date === day);
@@ -278,16 +286,26 @@ export function DiaryHabits({
                       : "daily",
                 days: dates.map((day) => dayData(habit, day)),
                 summary:
-                  period === "week"
-                    ? `${summary.recent}/${habit.weeklyGoal}`
-                    : `${summary.month}일`,
+                  summary.weekCount !== undefined
+                    ? `${weekLabel} ${summary.weekCount}/${habit.weeklyGoal}`
+                    : period === "week"
+                      ? `${mixedSummary ? "최근 7일 " : ""}${summary.recent}/${habit.weeklyGoal}`
+                      : `${mixedSummary ? `${Number(date.slice(5, 7))}월 ` : ""}${summary.month}일`,
                 detail:
-                  habit.mode === "count"
-                    ? `오늘 ${checkFor(habit, localDay())?.count ?? 0}회`
-                    : `연속 ${summary.streak}일`,
+                  summary.weekCount !== undefined
+                    ? `연속 ${summary.streak}주`
+                    : habit.mode === "count"
+                      ? `오늘 ${checkFor(habit, localDay())?.count ?? 0}회`
+                      : `연속 ${summary.streak}일`,
               };
             })}
-            summaryLabel={period === "week" ? "최근 7일" : `${Number(date.slice(5, 7))}월`}
+            summaryLabel={
+              mixedSummary
+                ? "요약"
+                : period === "week"
+                  ? "최근 7일"
+                  : `${Number(date.slice(5, 7))}월`
+            }
             onHabitDayChange={(id, day) => {
               const habit = habits.find((value) => value.id === id);
               if (habit) void record(habit, day.id);
@@ -344,16 +362,19 @@ export function DiaryHabits({
             <div className={s.statistics}>
               <div className={s.stat}>
                 <strong className={s.statValue}>
-                  {stats.recent}/{selected.weeklyGoal}
+                  {stats.weekCount ?? stats.recent}/{selected.weeklyGoal}
                 </strong>
-                <span>최근 7일</span>
+                <span>{stats.weekCount !== undefined ? weekLabel : "최근 7일"}</span>
               </div>
               <div className={s.stat}>
                 <strong className={s.statValue}>{stats.month}일</strong>
                 <span>{Number(date.slice(5, 7))}월</span>
               </div>
               <div className={s.stat}>
-                <strong className={s.statValue}>{stats.longest}일</strong>
+                <strong className={s.statValue}>
+                  {stats.longest}
+                  {stats.weekCount !== undefined ? "주" : "일"}
+                </strong>
                 <span>최장 연속</span>
               </div>
             </div>
@@ -651,7 +672,10 @@ export function DiaryHabits({
               onClick={async () => {
                 if (
                   confirmDelete &&
-                  (await run("habit-delete", { id: confirmDelete.id, expectedHabit: confirmDelete }))
+                  (await run("habit-delete", {
+                    id: confirmDelete.id,
+                    expectedHabit: confirmDelete,
+                  }))
                 )
                   setConfirmDelete(null);
               }}

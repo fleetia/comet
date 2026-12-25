@@ -69,6 +69,64 @@ pub(super) fn record_moment(
     if !completed_dates.contains(today_string.as_str()) {
         return Ok(());
     }
+    let weekly = (habit.weekly_goal as usize) < habit.weekdays.len();
+    let streak = if weekly {
+        let (count, run) = weekly_streak(habit, &completed_dates, today);
+        if count < habit.weekly_goal || ![4, 12, 26].contains(&run) {
+            return Ok(());
+        }
+        run
+    } else {
+        let run = daily_streak(habit, &completed_dates, today);
+        if ![7, 30, 100].contains(&run) {
+            return Ok(());
+        }
+        run
+    };
+    let Some(user) = crate::store::current_user(db)? else {
+        return Ok(());
+    };
+    let key = if weekly {
+        // A weekly milestone is a one-time achievement, even after a reset or a backfill.
+        format!("moment-seen:habit-week-streak:{}:{id}:{streak}", user.id)
+    } else {
+        format!("moment-seen:habit-streak:{}:{id}:{today_string}", user.id)
+    };
+    let mark_seen = || {
+        db.execute("INSERT OR IGNORE INTO kv(key,value) VALUES(?1,'true')", [&key])
+            .map_err(super::err)
+    };
+    if weekly {
+        if db.query_row("SELECT EXISTS(SELECT 1 FROM kv WHERE key=?1)", [&key], |row| row.get::<_, bool>(0)).map_err(super::err)? {
+            return Ok(());
+        }
+    } else if mark_seen()? == 0 {
+        return Ok(());
+    }
+    let unit = if weekly { "주" } else { "일" };
+    let summary = format!("‘{}’ {streak}{unit} 연속", habit.title);
+    let mut saved = false;
+    for character in present {
+        saved |= crate::store::insert_moment(
+            db,
+            character,
+            &user.id,
+            "habit-streak",
+            &summary,
+            at,
+            Some(id),
+            if weekly { serde_json::json!({"habitId":id,"streak":streak,"unit":"week"}) } else { serde_json::json!({"habitId":id,"streak":streak}) },
+            None,
+            None,
+        )?;
+    }
+    if weekly && saved {
+        mark_seen()?;
+    }
+    Ok(())
+}
+
+fn daily_streak(habit: &Habit, completed_dates: &std::collections::HashSet<&str>, today: NaiveDate) -> u32 {
     let mut day = today;
     let mut streak = 0;
     loop {
@@ -93,32 +151,29 @@ pub(super) fn record_moment(
         };
         day = previous;
     }
-    if ![7, 30, 100].contains(&streak) {
-        return Ok(());
+    streak
+}
+
+// Monday is the same local-calendar anchor used by Planner.periodAnchor("week").
+fn weekly_streak(habit: &Habit, completed: &std::collections::HashSet<&str>, as_of: NaiveDate) -> (u32, u32) {
+    let monday = |d: NaiveDate| d.checked_sub_days(chrono::Days::new(d.weekday().num_days_from_monday().into()));
+    let Some(anchor) = monday(as_of) else { return (0, 0) };
+    let mut counts = std::collections::HashMap::new();
+    for &key in completed {
+        if key < habit.start_date.as_str() { continue; }
+        let Ok(day) = NaiveDate::parse_from_str(key, "%Y-%m-%d") else { continue };
+        if day > as_of || !habit.weekdays.contains(&day.weekday().num_days_from_sunday()) { continue; }
+        if let Some(week) = monday(day) { *counts.entry(week).or_insert(0u32) += 1; }
     }
-    let Some(user) = crate::store::current_user(db)? else {
-        return Ok(());
-    };
-    let key = format!("moment-seen:habit-streak:{}:{id}:{today_string}", user.id);
-    if db.execute("INSERT OR IGNORE INTO kv(key,value) VALUES(?1,'true')", [&key]).map_err(super::err)? == 0 {
-        return Ok(());
+    let current = counts.get(&anchor).copied().unwrap_or(0);
+    let mut week = if current >= habit.weekly_goal { Some(anchor) } else { anchor.checked_sub_days(chrono::Days::new(7)) };
+    let mut streak = 0;
+    while let Some(date) = week {
+        if counts.get(&date).copied().unwrap_or(0) < habit.weekly_goal { break; }
+        streak += 1;
+        week = date.checked_sub_days(chrono::Days::new(7));
     }
-    let summary = format!("‘{}’ {streak}일 연속", habit.title);
-    for character in present {
-        crate::store::insert_moment(
-            db,
-            character,
-            &user.id,
-            "habit-streak",
-            &summary,
-            at,
-            Some(id),
-            serde_json::json!({"habitId":id,"streak":streak}),
-            None,
-            None,
-        )?;
-    }
-    Ok(())
+    (current, streak)
 }
 
 fn number(input: &Value, key: &str, min: u32, max: u32) -> Result<u32> {
@@ -296,6 +351,97 @@ mod tests {
 
     fn definition() -> Value {
         json!({"title":"독서 30분","description":"  원문\n메모  ","color":"comet","weekdays":[1,3,5],"weeklyGoal":3,"mode":"check","target":1,"startDate":"2026-01-01","reminderTime":"21:00"})
+    }
+
+    #[test]
+    fn weekly_streak_matches_the_planner_fixtures() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../src/widgets/Planner/__fixtures__/weekly-habit.json")).unwrap();
+        let mut input = definition();
+        for key in ["startDate", "weekdays", "weeklyGoal"] { input[key] = fixture[key].clone(); }
+        let habit = fields(&input, "test".into(), false).unwrap();
+        let dates = fixture["dates"].as_array().unwrap().iter().map(|d| d.as_str().unwrap()).collect();
+        for row in fixture["observations"].as_array().unwrap() {
+            let as_of = NaiveDate::parse_from_str(row[0].as_str().unwrap(), "%Y-%m-%d").unwrap();
+            assert_eq!(weekly_streak(&habit, &dates, as_of), (row[1].as_u64().unwrap() as u32, row[2].as_u64().unwrap() as u32));
+        }
+    }
+
+    #[test]
+    fn weekly_rewards_once_per_habit_even_after_unchecking_replay_and_backfill() {
+        use chrono::TimeZone;
+        let db = crate::store::open(std::path::Path::new(":memory:")).unwrap();
+        crate::store::set_user_name(&db, "테스트", 1).unwrap();
+        let mut input = definition();
+        input["startDate"] = json!("2025-01-06");
+        input["weeklyGoal"] = json!(1);
+        let habit = fields(&input, "sample".into(), false).unwrap();
+        let mut state = DiaryState { habits: vec![habit], ..Default::default() };
+        let start = NaiveDate::from_ymd_opt(2025, 1, 6).unwrap();
+        for week in 0..58 {
+            if week == 27 { continue; } // start a second streak after the first 26 weeks
+            let day = start + chrono::Days::new(7 * week);
+            let date = day.to_string();
+            let ts = Local.from_local_datetime(&day.and_hms_opt(12, 0, 0).unwrap()).single().unwrap().timestamp_millis();
+            let before = state.clone();
+            state.habit_checks.push(HabitCheck {habit_id:"sample".into(), date:date.clone(), status:"done".into(), count:1});
+            let input = json!({"habitId":"sample","date":date});
+            let present = vec!["buddy".into()];
+            record_moment(&db, &before, &state, &input, &present, ts).unwrap();
+            record_moment(&db, &before, &state, &input, &present, ts).unwrap(); // undo and recheck
+            record_moment(&db, &before, &state, &input, &present, ts + 86400000).unwrap(); // backfill
+        }
+        let mut stmt = db.prepare("SELECT summary FROM moment_events WHERE event='habit-streak' ORDER BY created_at").unwrap();
+        let summaries = stmt.query_map([], |row| row.get::<_, String>(0)).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
+        assert_eq!(summaries, [4, 12, 26].map(|n| format!("‘독서 30분’ {n}주 연속")));
+    }
+
+    #[test]
+    fn weekly_reward_retries_without_friends_at_cap_and_after_backfill() {
+        use chrono::TimeZone;
+        for reason in ["empty", "cap", "backfill"] {
+            let db = crate::store::open(std::path::Path::new(":memory:")).unwrap();
+            crate::store::set_user_name(&db, "테스트", 1).unwrap();
+            let user = crate::store::current_user(&db).unwrap().unwrap();
+            let mut input = definition();
+            input["startDate"] = json!("2025-01-06");
+            input["weeklyGoal"] = json!(1);
+            let mut state = DiaryState {
+                habits: vec![fields(&input, "sample".into(), false).unwrap()],
+                ..Default::default()
+            };
+            let timestamp = |date: &str| {
+                Local.from_local_datetime(&NaiveDate::parse_from_str(date, "%Y-%m-%d")
+                    .unwrap().and_hms_opt(12, 0, 0).unwrap())
+                    .single().unwrap().timestamp_millis()
+            };
+            let present = vec!["buddy".into()];
+            let mut check = |date: &str, now: &str, friends: &[String]| {
+                let before = state.clone();
+                state.habit_checks.push(HabitCheck {
+                    habit_id: "sample".into(), date: date.into(), status: "done".into(), count: 1,
+                });
+                record_moment(&db, &before, &state, &json!({"habitId":"sample","date":date}), friends, timestamp(now)).unwrap();
+            };
+            let received = || db.query_row("SELECT COUNT(*) FROM moment_events WHERE event='habit-streak'", [], |r| r.get::<_, u32>(0)).unwrap();
+            check("2025-01-06", "2025-01-06", &present);
+            check("2025-01-13", "2025-01-13", &present);
+            if reason != "backfill" {
+                check("2025-01-20", "2025-01-20", &present);
+            }
+            if reason == "cap" {
+                for n in 0..3 {
+                    assert!(crate::store::insert_moment(&db, "buddy", &user.id, "test", "합성", timestamp("2025-01-27"), Some(&n.to_string()), Value::Null, None, None).unwrap());
+                }
+            }
+            check("2025-01-27", "2025-01-27", if reason == "empty" { &[] } else { &present });
+            if reason == "backfill" {
+                check("2025-01-20", "2025-01-27", &present);
+            }
+            assert_eq!(received(), 0, "{reason}");
+            check("2025-01-29", "2025-01-29", &present);
+            check("2025-01-31", "2025-01-31", &present);
+            assert_eq!(received(), 1, "{reason}");
+        }
     }
 
     #[test]
