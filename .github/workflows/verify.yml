@@ -35,6 +35,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check no document folders in repository
+        # AGENTS.md: product and dev docs live in Fleet, not in docs/, wiki/ or tool output folders.
+        # The one existing QA report is allowed until it moves to Fleet; remove it from this list then.
+        run: |
+          allowed='docs/qa/2026-10-20-v0.18.0-linux-usability.md'
+          found=$(git ls-files -- docs wiki 'Claude outputs' | grep -vxF "$allowed" || true)
+          if [ -n "$found" ]; then
+            echo "::error::These files belong in Fleet, not in the repository (see AGENTS.md):"
+            echo "$found"
+            exit 1
+          fi
       - name: Classify changed files
         id: scope
         env:
