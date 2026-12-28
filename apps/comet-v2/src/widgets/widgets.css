@@ -1,0 +1,25 @@
+.widget-stack { box-sizing: border-box; width: 100%; height: 100vh; overflow-y: auto; padding: 10px; color: var(--text, #292929); scrollbar-width: thin; }
+.widget-stack.is-collapsed { overflow: hidden; padding: 0; }
+.stack-strip { box-sizing: border-box; display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; width: 100%; height: 44px; padding: 6px; border: 0; border-radius: 12px; background: var(--surface, #e7e7e7); color: inherit; cursor: pointer; }
+.stack-strip span { flex: none; padding: 5px 8px; border-radius: 8px; background: var(--card, #fff); font-size: 11px; white-space: nowrap; }
+.widget-list { display: grid; gap: 8px; }
+.widget-card, .notification-card { box-sizing: border-box; border: 1px solid var(--border, #d0d0d0); border-radius: 14px; background: var(--card, #f4f4f4); color: var(--text, #292929); }
+.widget-card { min-height: 52px; padding: 14px; cursor: grab; }
+.widget-card.is-expanded { min-height: 94px; }
+.widget-card.is-free { width: 100%; height: 100%; }
+.widget-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.widget-summary { overflow: hidden; color: var(--muted, #777); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.widget-lines { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; line-height: 1.4; }
+.widget-lines small { color: var(--muted, #777); }
+.widget-big { font-size: 28px; font-weight: 600; line-height: 1.1; }
+.notification-group { position: relative; margin-bottom: 12px; }
+.notification-group.is-stacked { padding-bottom: 7px; }
+.notification-group.is-stacked::before, .notification-group.is-stacked::after { position: absolute; right: 7px; bottom: 2px; left: 7px; height: 18px; border: 1px solid var(--border, #d0d0d0); border-radius: 12px; background: var(--card, #e6e6e6); content: ''; z-index: -1; }
+.notification-group.is-stacked::after { right: 13px; bottom: -2px; left: 13px; z-index: -2; }
+.notification-actions { display: flex; justify-content: space-between; align-items: center; padding: 4px; font-size: 12px; color: var(--muted, #777); }
+.notification-actions button, .notification-more, .notification-close { border: 0; background: none; color: inherit; cursor: pointer; }
+.notification-card { display: flex; margin-top: 6px; padding: 10px; }
+.notification-content { display: grid; flex: 1; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font-size: 12px; }
+.notification-close { align-self: start; font-size: 18px; }
+.notification-more { padding: 8px 4px 0; font-size: 12px; }
+.free-widget { width: 100%; height: 100vh; padding: 4px; box-sizing: border-box; }

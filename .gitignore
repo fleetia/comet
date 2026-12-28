@@ -12,6 +12,9 @@ __pycache__/
 .idea/
 test-results/
 apps/comet/src-tauri/gen/
+apps/comet-v2/src-tauri/target/
+apps/comet-v2/src-tauri/gen/
+apps/comet-v2/dist/
 apps/guide/build/
 
 # NLP build cache and local model export artifacts
