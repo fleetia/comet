@@ -1,5 +1,6 @@
 import {
   useId,
+  useRef,
   useState,
   type CSSProperties,
   type FormHTMLAttributes,
@@ -117,6 +118,8 @@ export type LedgerQuickAddProps = Omit<
   submitLabel?: string;
   onAmountChange?: (value: string) => void;
   onCategoryChange?: (value: string) => void;
+  suggestions?: readonly { id: string; label: string }[];
+  onSuggestionSelect?: (id: string) => void;
   onMemoChange?: (value: string) => void;
   onAdd?: (value: LedgerQuickAddValue) => void;
 };
@@ -133,16 +136,32 @@ export function LedgerQuickAdd({
   onAmountChange,
   onCategoryChange,
   onMemoChange,
+  suggestions,
+  onSuggestionSelect,
   onAdd,
   className,
   ...props
 }: LedgerQuickAddProps): JSX.Element {
+  const listId = useId();
+  const composing = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const expanded = Boolean(open && suggestions?.length && !disabled);
+  function close() {
+    setOpen(false);
+    setActive(-1);
+  }
+  function choose(id: string) {
+    close();
+    onSuggestionSelect?.(id);
+  }
   return (
     <form
       {...props}
       className={classes(styles.quickAdd, className)}
       onSubmit={(event) => {
         event.preventDefault();
+        if (composing.current) return;
         const data = new FormData(event.currentTarget);
         onAdd?.({
           amount: String(data.get("amount") ?? ""),
@@ -194,12 +213,90 @@ export function LedgerQuickAdd({
           value={memo}
           defaultValue={defaultMemo}
           disabled={disabled}
-          onChange={(event) => onMemoChange?.(event.target.value)}
+          role={suggestions ? "combobox" : undefined}
+          aria-autocomplete={suggestions ? "list" : undefined}
+          aria-expanded={suggestions ? expanded : undefined}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={
+            expanded && suggestions?.[active] ? listId + "-" + active : undefined
+          }
+          autoComplete={suggestions ? "off" : undefined}
+          onFocus={() => setOpen(true)}
+          onBlur={close}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onChange={(event) => {
+            setOpen(true);
+            setActive(-1);
+            onMemoChange?.(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (
+              composing.current ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229
+            ) {
+              if (event.key === "Enter") event.preventDefault();
+              return;
+            }
+            if (!suggestions?.length) return;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setOpen(true);
+              setActive(
+                event.key === "ArrowDown"
+                  ? (active + 1) % suggestions.length
+                  : active <= 0
+                    ? suggestions.length - 1
+                    : active - 1,
+              );
+            } else if (expanded && event.key === "Escape") {
+              event.preventDefault();
+              close();
+            } else if (expanded && event.key === "Enter" && suggestions[active]) {
+              event.preventDefault();
+              choose(suggestions[active].id);
+            }
+          }}
         />
       </span>
       <Button type="submit" size="small" disabled={disabled}>
         {submitLabel}
       </Button>
+      {expanded && (
+        <div className={ledgerStyles.suggestions}>
+          <span id={listId + "-label"} className={ledgerStyles.hint}>
+            전에 쓴 지출
+          </span>
+          <div
+            id={listId}
+            role="listbox"
+            aria-labelledby={listId + "-label"}
+            className={ledgerStyles.options}
+          >
+            {suggestions?.map((item, index) => (
+              <Button
+                key={item.id}
+                id={listId + "-" + index}
+                type="button"
+                role="option"
+                aria-selected={index === active}
+                tabIndex={-1}
+                variant={index === active ? "selected" : "ghost"}
+                size="small"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(item.id)}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </form>
   );
 }

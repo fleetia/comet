@@ -9,6 +9,30 @@ import {
 
 const searchText = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/gu, "");
 
+/** Only manual expenses are candidates; all autofill fields come from the same latest record. */
+export function suggestLedgerExpenses(entries: LedgerEntry[], query: string) {
+  const needle = searchText(query);
+  if (!needle) return [];
+  const groups = new Map<string, { entry: LedgerEntry; count: number; index: number }>();
+  entries.forEach((entry, index) => {
+    if (entry.kind !== "expense" || entry.recurringId || entry.occurrenceDate) return;
+    const key = searchText(entry.title);
+    if (!key.includes(needle)) return;
+    const previous = groups.get(key);
+    if (!previous) groups.set(key, { entry, count: 1, index });
+    else {
+      previous.count++;
+      if (entry.date >= previous.entry.date) Object.assign(previous, { entry, index });
+    }
+  });
+  return [...groups.values()]
+    .sort(
+      (a, b) => b.count - a.count || b.entry.date.localeCompare(a.entry.date) || b.index - a.index,
+    )
+    .slice(0, 5)
+    .map(({ entry }) => entry);
+}
+
 /** Search the complete ledger, not the visible period or the current page of results. */
 export function searchLedgerEntries(
   entries: LedgerEntry[],

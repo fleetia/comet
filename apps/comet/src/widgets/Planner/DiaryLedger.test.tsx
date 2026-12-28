@@ -3,6 +3,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DiaryLedger } from "./DiaryLedger";
+import { suggestLedgerExpenses } from "./diaryLedgerData";
 import {
   DEFAULT_LEDGER_SETTINGS,
   type LedgerEntry,
@@ -433,6 +434,88 @@ it("pages only visible rows, retaining totals and resetting pagination for new f
   expect(results.getAllByRole("button", { name: /2025-08-11/ })).toHaveLength(50);
   change("분류 필터", "other");
   expect(results.getByText("일치하는 기록이 없어요.")).toBeTruthy();
+});
+
+it("uses the latest manual expense from the keyboard, without saving or replacing user edits", () => {
+  const onAction = vi.fn();
+  render(
+    <DiaryLedger
+      state={{
+        ...state,
+        ledgerEntries: [
+          { ...entry, title: "별빛 카페", category: "food", amount: 2000 },
+          {
+            ...entry,
+            id: "recent",
+            date: "2026-02-01",
+            title: "별빛 카페",
+            category: "cafe",
+            amount: 4400,
+          },
+          { ...entry, id: "old-category", title: "별빛 포장", category: "deleted", amount: 3200 },
+        ],
+      }}
+      date="2026-02-14"
+      onAction={onAction}
+      busy={false}
+    />,
+  );
+  const title = screen.getByLabelText("어디에 썼나요?");
+  const amount = screen.getByLabelText("금액 (원)") as HTMLInputElement;
+  const category = screen.getByLabelText("분류") as HTMLSelectElement;
+  change("어디에 썼나요?", "별빛");
+  fireEvent.keyDown(title, { key: "ArrowDown" });
+  expect(title.getAttribute("aria-activedescendant")).toBe(
+    screen.getByRole("option", { name: "별빛 카페" }).id,
+  );
+  fireEvent.compositionStart(title);
+  fireEvent.keyDown(title, { key: "Enter", keyCode: 229 });
+  fireEvent.submit(title.closest("form")!);
+  expect(onAction).not.toHaveBeenCalled();
+  expect(amount.value).toBe("");
+  fireEvent.compositionEnd(title);
+  fireEvent.keyDown(title, { key: "Enter" });
+  expect(category.value).toBe("cafe");
+  expect(amount.value).toBe("4400");
+  expect(onAction).not.toHaveBeenCalled();
+  change("어디에 썼나요?", "포장");
+  fireEvent.click(screen.getByRole("option", { name: "별빛 포장" }));
+  expect(category.value).toBe("food");
+  expect(amount.value).toBe("3200");
+  change("분류", "living");
+  change("금액 (원)", "7000");
+  change("어디에 썼나요?", "별빛");
+  fireEvent.keyDown(title, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.keyDown(title, { key: "ArrowDown" });
+  fireEvent.keyDown(title, { key: "Enter" });
+  expect(category.value).toBe("living");
+  expect(amount.value).toBe("7000");
+  change("금액 (원)", "");
+  change("어디에 썼나요?", "포장");
+  fireEvent.click(screen.getByRole("option", { name: "별빛 포장" }));
+  expect(category.value).toBe("living");
+  expect(amount.value).toBe("3200");
+  expect(onAction).not.toHaveBeenCalled();
+});
+
+it("ranks five distinct manual expenses by frequency, then recency, independent of input order", () => {
+  const make = (id: string, title: string, date: string, extra: Partial<LedgerEntry> = {}) => ({
+    ...entry,
+    id,
+    title,
+    date,
+    ...extra,
+  });
+  const data = [
+    make("1", "카페 A", "2026-01-01"),
+    make("2", "카페 A", "2025-02-01"),
+    ...["B", "C", "D", "E", "F"].map((v, i) => make(v, "카페 " + v, "2026-12-0" + (i + 1))),
+    make("salary", "카페 급여", "2026-12-08", { kind: "income" }),
+    make("fixed", "카페 월세", "2026-12-09", { recurringId: "rent" }),
+  ];
+  expect(suggestLedgerExpenses(data, "카 페").map((v) => v.id)).toEqual(["1", "F", "E", "D", "C"]);
+  expect(suggestLedgerExpenses(data, " ")).toEqual([]);
 });
 
 it("uses the currently viewed date when an ordinary period change retains the quick draft", async () => {

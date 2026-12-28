@@ -43,11 +43,18 @@ const recurring: (LedgerRecurringRowProps & { id: string })[] = [
   },
 ];
 function QuickAddExample(): JSX.Element {
+  const [memo, setMemo] = useState("");
   const [added, setAdded] = useState<LedgerQuickAddValue>();
   return (
     <div className="comet-catalog-stack">
       <LedgerQuickAdd
         categories={categories}
+        memo={memo}
+        onMemoChange={setMemo}
+        suggestions={["별빛 카페", "별빛 빵집"]
+          .filter((title) => memo.trim() && title.includes(memo))
+          .map((label) => ({ id: label, label }))}
+        onSuggestionSelect={setMemo}
         defaultAmount="4,500"
         defaultCategory="cafe"
         onAdd={setAdded}
