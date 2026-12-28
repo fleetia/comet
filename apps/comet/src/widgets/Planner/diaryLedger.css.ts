@@ -123,6 +123,9 @@ export const searchBar = style({
 export const searchResult = style({
   width: "100%",
   height: "auto",
+  border: 0,
+  borderRadius: 0,
+  padding: tokens["spacing/space-12"],
   textAlign: "start",
   overflowWrap: "anywhere",
   selectors: { "& + &": { borderTop: `1px solid ${tokens["color/divider"]}` } },
@@ -132,4 +135,15 @@ export const resultTitle = style({
   flexWrap: "wrap",
   justifyContent: "space-between",
   columnGap: tokens["spacing/space-8"],
+});
+
+export const searchField = style({
+  width: "100%",
+  selectors: {
+    "&:focus-within": { outline: `2px solid ${tokens["color/focus-ring"]}`, outlineOffset: 2 },
+  },
+});
+export const searchInput = style({
+  minWidth: 0,
+  selectors: { "&::-webkit-search-cancel-button": { display: "none" } },
 });

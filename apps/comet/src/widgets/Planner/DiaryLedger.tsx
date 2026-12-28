@@ -73,7 +73,7 @@ export function DiaryLedger({
   const [resultDate, setResultDate] = useState<string | null>(null);
   const [limit, setLimit] = useState(50);
   const date = resultDate ?? selectedDate;
-  const mode = resultDate ? "month" : periodMode;
+  const mode = resultDate && periodMode !== "recurring" ? "month" : periodMode;
   const searching = mode !== "recurring" && Boolean(query.trim());
   const showingResults = searching && !resultDate;
   const [draftDate, setDraftDate] = useState<string | null>(null);
@@ -190,17 +190,22 @@ export function DiaryLedger({
     setQuery(value);
     setLimit(50);
     setResultDate(null);
+    setDraftDate(null);
   }
   function navigatePeriod(value: string) {
-    if (searching) setResultDate(value);
+    if (searching || resultDate) openResultDate(value);
     else onDateChange?.(value);
   }
+  function openResultDate(value: string) {
+    if (!resultDate && (quickAmount || quickTitle)) setDraftDate(selectedDate);
+    setResultDate(value);
+  }
   function updateDraft(value: string, otherValue: string, setter: (text: string) => void) {
-    setDraftDate(value || otherValue ? (draftDate ?? date) : null);
+    setDraftDate(resultDate && (value || otherValue) ? (draftDate ?? date) : null);
     setter(value);
   }
   function changeMode(value: string) {
-    changeQuery("");
+    if (value !== "recurring" || !resultDate) changeQuery("");
     setMode(value);
     setFilter("all");
   }
@@ -328,7 +333,8 @@ export function DiaryLedger({
               </div>
               <div className={s.searchBar}>
                 <SearchInput
-                  containerClassName={s.fullWidth}
+                  containerClassName={s.searchField}
+                  className={s.searchInput}
                   aria-label="전체 기간 가계부 검색"
                   placeholder="전체 기간에서 이름·메모 찾기"
                   value={query}
@@ -359,7 +365,7 @@ export function DiaryLedger({
                           key={entry.id}
                           className={s.searchResult}
                           icon={categoryProps(categories, entry.category).icon}
-                          onClick={() => setResultDate(entry.date)}
+                          onClick={() => openResultDate(entry.date)}
                         >
                           <span className={s.resultTitle}>
                             <strong>{entry.title}</strong>
