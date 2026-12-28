@@ -3,6 +3,7 @@ import {
   ledgerAmount,
   ledgerOccurrences,
   monthlyBudgetInsights,
+  searchLedgerEntries,
   yearThrough,
 } from "./diaryLedgerData";
 import type { LedgerEntry, RecurringExpense } from "./diaryLedgerTypes";
@@ -212,3 +213,36 @@ it.each([{ kind: "income" as const }, { recurringId: "rent", occurrenceDate: "20
     ).toBeNull();
   },
 );
+
+it("searches names or memos ignoring case and whitespace, with separate full-result totals", () => {
+  const basic: LedgerEntry = {
+    id: "a",
+    date: "2025-09-01",
+    kind: "expense",
+    amount: 4300,
+    category: "food",
+    title: "AM 카페",
+    memo: "",
+  };
+  const rows: LedgerEntry[] = [
+    basic,
+    {
+      ...basic,
+      id: "b",
+      date: "2026-09-01",
+      kind: "income",
+      title: "환불",
+      memo: "aM카 페",
+      amount: 500,
+    },
+    { ...basic, id: "c", title: "과일" },
+  ];
+  expect(searchLedgerEntries(rows, " Am  카페 ", "all", "all")).toEqual({
+    entries: [rows[1], rows[0]],
+    totals: { income: 500, expense: 4300 },
+  });
+  expect(searchLedgerEntries(rows, "am카페", "income", "food").entries).toEqual([rows[1]]);
+  expect(searchLedgerEntries(rows, "am카페", "all", "other").entries).toEqual([]);
+  expect(searchLedgerEntries(rows, "   ", "all", "all").entries).toEqual([]);
+  expect(rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
+});

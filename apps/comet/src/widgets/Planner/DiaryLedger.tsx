@@ -10,6 +10,8 @@ import {
   LedgerRecurringRow,
   LedgerRow,
   SegmentedControl,
+  SearchInput,
+  SettingsRow,
   Select,
   Switch,
 } from "@comet/ui";
@@ -30,6 +32,7 @@ import {
   monthEnd,
   monthlyBudgetInsights,
   recurringDescription,
+  searchLedgerEntries,
   won,
 } from "./diaryLedgerData";
 import { dayDate, moveDay, movePeriod, periodAnchor } from "./plannerData";
@@ -50,7 +53,7 @@ function categoryProps(categories: DiaryLedgerCategory[], id: string) {
 
 export function DiaryLedger({
   state,
-  date,
+  date: selectedDate,
   onDateChange,
   onAction,
   actionError,
@@ -65,7 +68,15 @@ export function DiaryLedger({
   busy: boolean;
   onDirtyChange?: (dirty: boolean) => void;
 }): ReactElement {
-  const [mode, setMode] = useState("month");
+  const [periodMode, setMode] = useState("month");
+  const [query, setQuery] = useState("");
+  const [resultDate, setResultDate] = useState<string | null>(null);
+  const [limit, setLimit] = useState(50);
+  const date = resultDate ?? selectedDate;
+  const mode = resultDate && periodMode !== "recurring" ? "month" : periodMode;
+  const searching = mode !== "recurring" && Boolean(query.trim());
+  const showingResults = searching && !resultDate;
+  const [draftDate, setDraftDate] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
   const [entryKind, setEntryKind] = useState("all");
   const [quickAmount, setQuickAmount] = useState("");
@@ -82,6 +93,10 @@ export function DiaryLedger({
   const settings = state.ledgerSettings ?? DEFAULT_LEDGER_SETTINGS;
   const categories = settings.categories;
   const entries = state.ledgerEntries ?? [];
+  const results = useMemo(
+    () => searchLedgerEntries(state.ledgerEntries ?? [], searching ? query : "", entryKind, filter),
+    [state.ledgerEntries, searching, query, entryKind, filter],
+  );
   const recurring = state.ledgerRecurring ?? [];
   const disabled = busy || saving;
   const report = useRef(onDirtyChange);
@@ -171,7 +186,26 @@ export function DiaryLedger({
     setEditorEpoch((epoch) => epoch + 1);
     setEditor(value);
   }
+  function changeQuery(value: string) {
+    setQuery(value);
+    setLimit(50);
+    setResultDate(null);
+    setDraftDate(null);
+  }
+  function navigatePeriod(value: string) {
+    if (searching || resultDate) openResultDate(value);
+    else onDateChange?.(value);
+  }
+  function openResultDate(value: string) {
+    if (!resultDate && (quickAmount || quickTitle)) setDraftDate(selectedDate);
+    setResultDate(value);
+  }
+  function updateDraft(value: string, otherValue: string, setter: (text: string) => void) {
+    setDraftDate(resultDate && (value || otherValue) ? (draftDate ?? date) : null);
+    setter(value);
+  }
   function changeMode(value: string) {
+    if (value !== "recurring" || !resultDate) changeQuery("");
     setMode(value);
     setFilter("all");
   }
@@ -183,16 +217,16 @@ export function DiaryLedger({
           icon="chevleft"
           variant="surface"
           aria-label={mode === "week" ? "이전 주" : "이전 달"}
-          onClick={() => onDateChange?.(movePeriod(date, mode === "week" ? "week" : "month", -1))}
+          onClick={() => navigatePeriod(movePeriod(date, mode === "week" ? "week" : "month", -1))}
         />
-        <Button variant="ghost" size="small" onClick={() => onDateChange?.(localDay())}>
+        <Button variant="ghost" size="small" onClick={() => navigatePeriod(localDay())}>
           {mode === "week" ? "이번 주" : "이번 달"}
         </Button>
         <IconButton
           icon="chev"
           variant="surface"
           aria-label={mode === "week" ? "다음 주" : "다음 달"}
-          onClick={() => onDateChange?.(movePeriod(date, mode === "week" ? "week" : "month", 1))}
+          onClick={() => navigatePeriod(movePeriod(date, mode === "week" ? "week" : "month", 1))}
         />
         <h1 className={s.title}>
           가계부 ·{" "}
@@ -236,9 +270,9 @@ export function DiaryLedger({
                 amount={quickAmount}
                 category={quickCategory || categories[0]?.id}
                 memo={quickTitle}
-                onAmountChange={setQuickAmount}
+                onAmountChange={(value) => updateDraft(value, quickTitle, setQuickAmount)}
                 onCategoryChange={setQuickCategory}
-                onMemoChange={setQuickTitle}
+                onMemoChange={(value) => updateDraft(value, quickAmount, setQuickTitle)}
                 disabled={disabled}
                 onAdd={async () => {
                   const amount = ledgerAmount(quickAmount);
@@ -249,7 +283,7 @@ export function DiaryLedger({
                   }
                   if (
                     await run("ledger-entry-create", {
-                      date,
+                      date: draftDate ?? date,
                       kind: "expense",
                       amount,
                       category: quickCategory || categories[0]?.id,
@@ -257,6 +291,7 @@ export function DiaryLedger({
                       memo: "",
                     })
                   ) {
+                    setDraftDate(null);
                     setQuickAmount("");
                     setQuickTitle("");
                   }
@@ -264,12 +299,16 @@ export function DiaryLedger({
               />
               <div className={s.row}>
                 <span className={`${s.caption} ${s.spread}`}>
-                  {dayTitle(date)}에 기록해요 · 수입과 자세한 기록은 + 버튼
+                  {dayTitle(draftDate ?? date)}에 기록해요 · 수입과 자세한 기록은 + 버튼
                 </span>
                 <Select
                   aria-label="기록 종류"
                   value={entryKind}
-                  onChange={(event) => setEntryKind(event.target.value)}
+                  onChange={(event) => {
+                    setEntryKind(event.target.value);
+                    setLimit(50);
+                    setResultDate(null);
+                  }}
                 >
                   <option value="all">수입·지출</option>
                   <option value="expense">지출</option>
@@ -278,7 +317,11 @@ export function DiaryLedger({
                 <Select
                   aria-label="분류 필터"
                   value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
+                  onChange={(event) => {
+                    setFilter(event.target.value);
+                    setLimit(50);
+                    setResultDate(null);
+                  }}
                 >
                   <option value="all">모든 분류</option>
                   {categories.map((value) => (
@@ -288,51 +331,118 @@ export function DiaryLedger({
                   ))}
                 </Select>
               </div>
-              {dates.map((day) => {
-                const dayEntries = visible.filter((entry) => entry.date === day);
-                const dailyExpense = sum(dayEntries.filter((entry) => entry.kind === "expense"));
-                const dailyIncome = sum(dayEntries.filter((entry) => entry.kind === "income"));
-                return (
-                  <section className={s.group} key={day} aria-label={dayTitle(day)}>
-                    <LedgerDayHeader
-                      title={dayTitle(day)}
-                      amount={`${dailyIncome ? `수입 ${won(dailyIncome)} · ` : ""}${won(dailyExpense)}`}
-                    />
+              <div className={s.searchBar}>
+                <SearchInput
+                  containerClassName={s.searchField}
+                  className={s.searchInput}
+                  aria-label="전체 기간 가계부 검색"
+                  placeholder="전체 기간에서 이름·메모 찾기"
+                  value={query}
+                  onChange={(event) => changeQuery(event.target.value)}
+                />
+                {query && (
+                  <Button size="small" variant="ghost" onClick={() => changeQuery("")}>
+                    검색 지우기
+                  </Button>
+                )}
+              </div>
+              {searching && resultDate && (
+                <Button size="small" variant="link" onClick={() => setResultDate(null)}>
+                  검색 결과로 돌아가기
+                </Button>
+              )}
+              {showingResults && (
+                <section className={s.group} aria-label="전체 기간 검색 결과">
+                  <h2 className={s.heading}>전체 기간 검색 결과</h2>
+                  <p role="status" className={s.caption}>
+                    {results.entries.length}건 · 지출 {won(results.totals.expense)} · 수입{" "}
+                    {won(results.totals.income)}
+                  </p>
+                  {results.entries.length ? (
                     <div className={s.rows}>
-                      {dayEntries.map((entry) => (
-                        <div className={s.entryRow} key={entry.id}>
-                          <LedgerRow
-                            {...categoryProps(categories, entry.category)}
-                            className={s.entry}
-                            title={entry.title}
-                            description={[
-                              categories.find((value) => value.id === entry.category)?.name,
-                              entry.recurringId && "고정비",
-                              entry.memo,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                            amount={
-                              <span className={entry.kind === "income" ? s.income : undefined}>
-                                {entry.kind === "income" && "+"}
-                                {won(entry.amount)}
-                              </span>
-                            }
-                          />
-                          <IconButton
-                            icon="edit"
-                            variant="ghost"
-                            aria-label={`${entry.title} 편집`}
-                            disabled={disabled}
-                            onClick={() => openEditor({ kind: "entry", value: entry })}
-                          />
-                        </div>
+                      {results.entries.slice(0, limit).map((entry) => (
+                        <SettingsRow
+                          key={entry.id}
+                          className={s.searchResult}
+                          icon={categoryProps(categories, entry.category).icon}
+                          onClick={() => openResultDate(entry.date)}
+                        >
+                          <span className={s.resultTitle}>
+                            <strong>{entry.title}</strong>
+                            <span>
+                              {entry.kind === "income" ? "수입" : "지출"} {won(entry.amount)}
+                            </span>
+                          </span>
+                          <span className={s.caption}>
+                            {entry.date} ·{" "}
+                            {categories.find((item) => item.id === entry.category)?.name ?? "기타"}
+                            {entry.memo && ` · ${entry.memo}`}
+                          </span>
+                        </SettingsRow>
                       ))}
                     </div>
-                  </section>
-                );
-              })}
-              {!visible.length && <p className={s.card}>이 기간에 기록한 수입·지출이 없어요.</p>}
+                  ) : (
+                    <p className={s.card}>일치하는 기록이 없어요.</p>
+                  )}
+                  {results.entries.length > limit && (
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      onClick={() => setLimit((value) => value + 50)}
+                    >
+                      50건 더 보기
+                    </Button>
+                  )}
+                </section>
+              )}
+              {!showingResults &&
+                dates.map((day) => {
+                  const dayEntries = visible.filter((entry) => entry.date === day);
+                  const dailyExpense = sum(dayEntries.filter((entry) => entry.kind === "expense"));
+                  const dailyIncome = sum(dayEntries.filter((entry) => entry.kind === "income"));
+                  return (
+                    <section className={s.group} key={day} aria-label={dayTitle(day)}>
+                      <LedgerDayHeader
+                        title={dayTitle(day)}
+                        amount={`${dailyIncome ? `수입 ${won(dailyIncome)} · ` : ""}${won(dailyExpense)}`}
+                      />
+                      <div className={s.rows}>
+                        {dayEntries.map((entry) => (
+                          <div className={s.entryRow} key={entry.id}>
+                            <LedgerRow
+                              {...categoryProps(categories, entry.category)}
+                              className={s.entry}
+                              title={entry.title}
+                              description={[
+                                categories.find((value) => value.id === entry.category)?.name,
+                                entry.recurringId && "고정비",
+                                entry.memo,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              amount={
+                                <span className={entry.kind === "income" ? s.income : undefined}>
+                                  {entry.kind === "income" && "+"}
+                                  {won(entry.amount)}
+                                </span>
+                              }
+                            />
+                            <IconButton
+                              icon="edit"
+                              variant="ghost"
+                              aria-label={`${entry.title} 편집`}
+                              disabled={disabled}
+                              onClick={() => openEditor({ kind: "entry", value: entry })}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              {!showingResults && !visible.length && (
+                <p className={s.card}>이 기간에 기록한 수입·지출이 없어요.</p>
+              )}
             </>
           ) : (
             <>

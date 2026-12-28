@@ -363,3 +363,91 @@ it("shows the allowance and a matched comparison on the real ledger budget card,
     vi.useRealTimers();
   }
 });
+
+it("opens the matching month without losing the original week or the quick draft's recording date", async () => {
+  const old = { ...entry, id: "old", date: "2025-08-11", title: "병원비" };
+  const onDateChange = vi.fn();
+  const onAction = vi.fn<DiaryAction>().mockResolvedValue(true);
+  render(
+    <DiaryLedger
+      state={{ ...state, ledgerEntries: [old, entry] }}
+      date="2026-01-15"
+      onAction={onAction}
+      onDateChange={onDateChange}
+      busy={false}
+    />,
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "주" }));
+  const original = screen.getByRole("heading", { level: 1 }).textContent;
+  change("어디에 썼나요?", "저녁 식사");
+  change("금액 (원)", "12000");
+  change("전체 기간 가계부 검색", "병 원");
+  fireEvent.click(screen.getByRole("button", { name: /병원비.*2025-08-11/ }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("2025년 8월");
+  expect(screen.getByText(/1월 15일.*기록해요/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "모두 보기" }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("2025년 8월 고정비");
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  fireEvent.click(screen.getByRole("radio", { name: "월" }));
+  change("전체 기간 가계부 검색", "병 원");
+  expect(onDateChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "검색 지우기" }));
+  fireEvent.click(screen.getByRole("radio", { name: "주" }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(original);
+  expect(screen.getByLabelText("어디에 썼나요?")).toHaveProperty("value", "저녁 식사");
+  fireEvent.click(screen.getByRole("button", { name: "추가" }));
+  await waitFor(() =>
+    expect(onAction).toHaveBeenCalledWith(
+      "ledger-entry-create",
+      expect.objectContaining({ date: "2026-01-15", amount: 12000, title: "저녁 식사" }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "고정비" }));
+  expect(screen.queryByRole("searchbox")).toBeNull();
+});
+
+it("pages only visible rows, retaining totals and resetting pagination for new filters", () => {
+  const rows = Array.from({ length: 52 }, (_, i) => ({
+    ...entry,
+    id: String(i),
+    title: "병원",
+    date: "2025-08-11",
+    amount: 1000,
+    kind: i === 0 ? ("income" as const) : ("expense" as const),
+  }));
+  render(
+    <DiaryLedger
+      state={{ ...state, ledgerEntries: rows }}
+      date="2026-01-15"
+      onAction={vi.fn()}
+      busy={false}
+    />,
+  );
+  change("전체 기간 가계부 검색", "병원");
+  const results = within(screen.getByRole("region", { name: "전체 기간 검색 결과" }));
+  expect(results.getByRole("status").textContent).toBe("52건 · 지출 51,000원 · 수입 1,000원");
+  expect(results.getAllByRole("button", { name: /2025-08-11/ })).toHaveLength(50);
+  fireEvent.click(results.getByRole("button", { name: "50건 더 보기" }));
+  expect(results.getAllByRole("button", { name: /2025-08-11/ })).toHaveLength(52);
+  change("기록 종류", "expense");
+  expect(results.getAllByRole("button", { name: /2025-08-11/ })).toHaveLength(50);
+  change("분류 필터", "other");
+  expect(results.getByText("일치하는 기록이 없어요.")).toBeTruthy();
+});
+
+it("uses the currently viewed date when an ordinary period change retains the quick draft", async () => {
+  const onAction = vi.fn<DiaryAction>().mockResolvedValue(true);
+  const { rerender } = render(
+    <DiaryLedger state={state} date="2026-01-15" busy={false} onAction={onAction} />,
+  );
+  change("어디에 썼나요?", "커피");
+  change("금액 (원)", "4500");
+  rerender(<DiaryLedger state={state} date="2026-02-15" busy={false} onAction={onAction} />);
+  fireEvent.click(screen.getByRole("button", { name: "추가" }));
+  await waitFor(() =>
+    expect(onAction).toHaveBeenCalledWith(
+      "ledger-entry-create",
+      expect.objectContaining({ date: "2026-02-15" }),
+    ),
+  );
+});
