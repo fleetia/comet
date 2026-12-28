@@ -33,6 +33,7 @@ import {
   monthlyBudgetInsights,
   recurringDescription,
   searchLedgerEntries,
+  suggestLedgerExpenses,
   won,
 } from "./diaryLedgerData";
 import { dayDate, moveDay, movePeriod, periodAnchor } from "./plannerData";
@@ -82,6 +83,9 @@ export function DiaryLedger({
   const [quickAmount, setQuickAmount] = useState("");
   const [quickTitle, setQuickTitle] = useState("");
   const [quickCategory, setQuickCategory] = useState("");
+  const manualCategory = useRef(false);
+  const manualAmount = useRef(false);
+  const autoCategory = useRef<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -93,6 +97,10 @@ export function DiaryLedger({
   const settings = state.ledgerSettings ?? DEFAULT_LEDGER_SETTINGS;
   const categories = settings.categories;
   const entries = state.ledgerEntries ?? [];
+  const suggestions = useMemo(
+    () => suggestLedgerExpenses(state.ledgerEntries ?? [], quickTitle),
+    [state.ledgerEntries, quickTitle],
+  );
   const results = useMemo(
     () => searchLedgerEntries(state.ledgerEntries ?? [], searching ? query : "", entryKind, filter),
     [state.ledgerEntries, searching, query, entryKind, filter],
@@ -202,6 +210,10 @@ export function DiaryLedger({
   }
   function updateDraft(value: string, otherValue: string, setter: (text: string) => void) {
     setDraftDate(resultDate && (value || otherValue) ? (draftDate ?? date) : null);
+    if (!value && !otherValue) {
+      manualCategory.current = false;
+      autoCategory.current = null;
+    }
     setter(value);
   }
   function changeMode(value: string) {
@@ -270,8 +282,30 @@ export function DiaryLedger({
                 amount={quickAmount}
                 category={quickCategory || categories[0]?.id}
                 memo={quickTitle}
-                onAmountChange={(value) => updateDraft(value, quickTitle, setQuickAmount)}
-                onCategoryChange={setQuickCategory}
+                onAmountChange={(value) => {
+                  manualAmount.current = Boolean(value.trim());
+                  updateDraft(value, quickTitle, setQuickAmount);
+                }}
+                onCategoryChange={(value) => {
+                  manualCategory.current = true;
+                  autoCategory.current = null;
+                  setQuickCategory(value);
+                }}
+                suggestions={suggestions.map((entry) => ({ id: entry.id, label: entry.title }))}
+                onSuggestionSelect={(id) => {
+                  const selected = suggestions.find((entry) => entry.id === id);
+                  if (!selected) return;
+                  setQuickTitle(selected.title);
+                  if (!manualAmount.current) setQuickAmount(String(selected.amount));
+                  if (!manualCategory.current) {
+                    autoCategory.current ??= quickCategory;
+                    setQuickCategory(
+                      categories.some((item) => item.id === selected.category)
+                        ? selected.category
+                        : autoCategory.current,
+                    );
+                  }
+                }}
                 onMemoChange={(value) => updateDraft(value, quickAmount, setQuickTitle)}
                 disabled={disabled}
                 onAdd={async () => {
@@ -291,6 +325,9 @@ export function DiaryLedger({
                       memo: "",
                     })
                   ) {
+                    manualCategory.current = false;
+                    manualAmount.current = false;
+                    autoCategory.current = null;
                     setDraftDate(null);
                     setQuickAmount("");
                     setQuickTitle("");
