@@ -113,3 +113,23 @@ export const forecastTable = style({
   lineHeight: "24px",
   textAlign: "left",
 });
+
+export const searchBar = style({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto",
+  alignItems: "center",
+  gap: tokens["spacing/space-8"],
+});
+export const searchResult = style({
+  width: "100%",
+  height: "auto",
+  textAlign: "start",
+  overflowWrap: "anywhere",
+  selectors: { "& + &": { borderTop: `1px solid ${tokens["color/divider"]}` } },
+});
+export const resultTitle = style({
+  display: "flex",
+  flexWrap: "wrap",
+  justifyContent: "space-between",
+  columnGap: tokens["spacing/space-8"],
+});

@@ -7,6 +7,31 @@ import {
   type RecurringExpense,
 } from "./diaryLedgerTypes";
 
+const searchText = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/gu, "");
+
+/** Search the complete ledger, not the visible period or the current page of results. */
+export function searchLedgerEntries(
+  entries: LedgerEntry[],
+  query: string,
+  kind: string,
+  category: string,
+) {
+  const needle = searchText(query);
+  const matches = needle
+    ? entries
+        .filter(
+          (entry) =>
+            (kind === "all" || entry.kind === kind) &&
+            (category === "all" || entry.category === category) &&
+            (searchText(entry.title).includes(needle) || searchText(entry.memo).includes(needle)),
+        )
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+  const totals = { expense: 0, income: 0 };
+  for (const entry of matches) totals[entry.kind] += entry.amount;
+  return { entries: matches, totals };
+}
+
 export function ledgerAmount(value: string): number | null {
   const raw = value.trim();
   if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw)) return null;
