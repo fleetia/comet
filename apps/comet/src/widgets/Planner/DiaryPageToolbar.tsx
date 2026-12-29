@@ -155,7 +155,7 @@ export function DiaryPageToolbar({
             }}
           />
         )}
-        {tool !== "habits" && tool !== "ledger" && tool !== "organizer" && (
+        {tool !== "habits" && tool !== "ledger" && tool !== "organizer" && tool !== "record-search" && (
           <CometIconButton
             icon="plus"
             variant="primary"

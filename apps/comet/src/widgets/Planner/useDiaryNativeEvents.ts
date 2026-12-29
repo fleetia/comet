@@ -16,6 +16,7 @@ const NATIVE_TABS = [
   "plans",
   "templates",
   "organizer",
+  "record-search",
   "habits",
   "ledger",
   "envelopes",

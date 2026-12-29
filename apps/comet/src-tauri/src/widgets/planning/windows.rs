@@ -74,6 +74,7 @@ fn supported_tab(tab: &str) -> bool {
             | "calendar"
             | "templates"
             | "organizer"
+            | "record-search"
             | "habits"
             | "ledger"
             | "envelopes"
@@ -363,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn diary_navigation_accepts_habits_and_ledger_without_expanding_to_unknown_tabs() {
+    fn diary_navigation_accepts_tools_without_expanding_to_unknown_tabs() {
         for tab in [
             "today",
             "todos",
@@ -371,6 +372,7 @@ mod tests {
             "calendar",
             "templates",
             "organizer",
+            "record-search",
             "habits",
             "ledger",
             "envelopes",

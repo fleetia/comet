@@ -135,6 +135,10 @@ export function DiaryRail({
         여행
       </SidebarItem>
       <span className={s.railDivider} />
+      <SidebarItem href="#record-search" icon="search" current={!notesOpen && tool === "record-search"}
+        onClick={(event) => { event.preventDefault(); onOpenTool("record-search"); }}>
+        기록 찾기
+      </SidebarItem>
       <SidebarItem
         href="#organizer"
         icon="organize"
