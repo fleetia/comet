@@ -231,7 +231,7 @@ export function focusTasks(sessions: FocusSession[], start: number, end: number)
       entry.last = session.startedAt;
     }
     entry.elapsedMs += elapsedMs;
-    entry.count++;
+    if (!session.active) entry.count++;
     groups.set(key, entry);
   }
   return Array.from(groups.values()).sort(
@@ -274,4 +274,16 @@ export function focusComparison(
     sessions.reduce((acc, session) => acc + elapsedWithin(session, from, to), 0);
   const previous = sum(previousStart.getTime(), previousEnd);
   return previous > 0 ? { partial, delta: sum(start, Math.min(now, end)) - previous } : null;
+}
+
+export function focusComparisonLabel(
+  period: FocusPeriod,
+  comparison: { partial: boolean; delta: number },
+): string {
+  const prior = comparison.partial
+    ? `${{ day: "어제", week: "지난주", month: "지난달", year: "지난해" }[period]} 같은 때`
+    : { day: "전날", week: "이전 주", month: "이전 달", year: "이전 해" }[period];
+  if (Math.abs(comparison.delta) < 1000)
+    return `${prior}${prior.endsWith("날") || prior.endsWith("달") ? "과" : "와"} 집중 시간이 같아요`;
+  return `${prior}보다 ${focusDuration(Math.abs(comparison.delta))} ${comparison.delta > 0 ? "많아요" : "적어요"}`;
 }

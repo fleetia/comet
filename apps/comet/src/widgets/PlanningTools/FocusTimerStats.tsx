@@ -15,6 +15,7 @@ import {
   focusBuckets,
   focusDuration,
   focusComparison,
+  focusComparisonLabel,
   focusTasks,
   type FocusBucket,
   type FocusPeriod,
@@ -95,7 +96,6 @@ export function FocusTimerStats({
   const scopeKey = `${period}:${scopeStart}:${scopeEnd}`;
   const expanded = expandedScope === scopeKey;
   const comparison = focusComparison(sessions, period, first.startAt, last.endAt, Date.now());
-  const prior = { day: "어제", week: "지난주", month: "지난달", year: "지난해" }[period];
   const scopeLabel = chosen ? bucketRangeLabel(chosen, period) : label;
   const chosenScopeName = period === "week" || period === "month" ? "이 날짜" : "선택 구간";
   const scopeName = chosen ? chosenScopeName : "이 기간";
@@ -155,13 +155,7 @@ export function FocusTimerStats({
           </div>
         </div>
         {comparison && (
-          <span className={s.caption}>
-            {prior}
-            {comparison.partial ? " 같은 때" : ""}
-            {comparison.delta === 0
-              ? "와 집중 시간이 같아요"
-              : `보다 ${focusDuration(Math.abs(comparison.delta))} ${comparison.delta > 0 ? "많아요" : "적어요"}`}
-          </span>
+          <span className={s.caption}>{focusComparisonLabel(period, comparison)}</span>
         )}
       </div>
       <div className={s.recordsChart} data-dense={buckets.length > 12}>

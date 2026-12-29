@@ -4,6 +4,7 @@ import {
   elapsedWithin,
   focusBuckets,
   focusComparison,
+  focusComparisonLabel,
   focusTasks,
   focusSessions,
   readAppUsage,
@@ -152,4 +153,24 @@ it("compares unfinished weeks through the same weekday and time; complete weeks 
   });
   expect(focusComparison(records, "week", start, end, end)).toEqual({ partial: false, delta: 0 });
   expect(focusComparison(records, "week", start, end, at("2026-10-07T12:00"))).toBeNull();
+});
+
+it("labels historical comparisons relatively and treats subsecond differences as equal", () => {
+  expect(focusComparisonLabel("day", { partial: false, delta: -999 })).toBe(
+    "전날과 집중 시간이 같아요",
+  );
+  expect(focusComparisonLabel("month", { partial: false, delta: 999 })).toBe(
+    "이전 달과 집중 시간이 같아요",
+  );
+  expect(focusComparisonLabel("week", { partial: false, delta: 60000 })).toBe(
+    "이전 주보다 1분 많아요",
+  );
+  expect(focusComparisonLabel("week", { partial: true, delta: -60000 })).toBe(
+    "지난주 같은 때보다 1분 적어요",
+  );
+});
+it("includes live elapsed time in the task but counts only completed sessions", () => {
+  const record = session([{ startAt: 10, endAt: 90 }]);
+  const groups = focusTasks([record, { ...record, id: "live", active: true }], 20, 50);
+  expect(groups).toMatchObject([{ elapsedMs: 60, count: 1 }]);
 });
