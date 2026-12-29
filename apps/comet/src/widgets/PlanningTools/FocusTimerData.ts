@@ -11,6 +11,7 @@ export type FocusAppUsage = {
 export type FocusSession = {
   id: string;
   title: string;
+  todoId?: string;
   startedAt: number;
   endedAt: number;
   elapsedMs: number;
@@ -78,6 +79,7 @@ export function focusSessions(data: DataRecord, now: number): FocusSession[] {
 function readSession(session: DataRecord): FocusSession {
   return {
     id: text(session.id),
+    todoId: text(session.todoId).trim() || undefined,
     title: text(session.title) || "집중",
     startedAt: number(session.startedAt),
     endedAt: number(session.endedAt),
@@ -205,4 +207,71 @@ export function focusDuration(milliseconds: number): string {
 export function countdown(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function focusTasks(sessions: FocusSession[], start: number, end: number) {
+  const groups = new Map<
+    string,
+    { key: string; title: string; last: number; elapsedMs: number; count: number }
+  >();
+  for (const session of sessions) {
+    const elapsedMs = elapsedWithin(session, start, end);
+    if (!elapsedMs) continue;
+    const title = session.title.trim() || "집중";
+    const key = session.todoId ? `id:${session.todoId}` : `name:${title}`;
+    const entry = groups.get(key) ?? {
+      key,
+      title,
+      last: session.startedAt,
+      elapsedMs: 0,
+      count: 0,
+    };
+    if (session.startedAt >= entry.last) {
+      entry.title = title;
+      entry.last = session.startedAt;
+    }
+    entry.elapsedMs += elapsedMs;
+    entry.count++;
+    groups.set(key, entry);
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) => b.elapsedMs - a.elapsedMs || b.last - a.last || a.key.localeCompare(b.key),
+  );
+}
+
+export function focusComparison(
+  sessions: FocusSession[],
+  period: FocusPeriod,
+  start: number,
+  end: number,
+  now: number,
+) {
+  if (now <= start || end <= start) return null;
+  const previousStart = new Date(start);
+  if (period === "year") previousStart.setFullYear(previousStart.getFullYear() - 1);
+  else if (period === "month") previousStart.setMonth(previousStart.getMonth() - 1);
+  else previousStart.setDate(previousStart.getDate() - (period === "week" ? 7 : 1));
+  let previousEnd = start;
+  const partial = now < end;
+  if (partial) {
+    const cutoff = new Date(now);
+    if (period === "day" || period === "week")
+      cutoff.setDate(cutoff.getDate() - (period === "week" ? 7 : 1));
+    else {
+      const originalDay = cutoff.getDate();
+      cutoff.setDate(1);
+      if (period === "month") cutoff.setMonth(cutoff.getMonth() - 1);
+      else cutoff.setFullYear(cutoff.getFullYear() - 1);
+      const lastDay = new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 0).getDate();
+      if (originalDay > lastDay) {
+        cutoff.setDate(lastDay + 1);
+        cutoff.setHours(0, 0, 0, 0);
+      } else cutoff.setDate(originalDay);
+    }
+    previousEnd = Math.min(start, cutoff.getTime());
+  }
+  const sum = (from: number, to: number) =>
+    sessions.reduce((acc, session) => acc + elapsedWithin(session, from, to), 0);
+  const previous = sum(previousStart.getTime(), previousEnd);
+  return previous > 0 ? { partial, delta: sum(start, Math.min(now, end)) - previous } : null;
 }
