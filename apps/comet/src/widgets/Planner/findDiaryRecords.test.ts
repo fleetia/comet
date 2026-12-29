@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findDiaryRecords } from "./diaryRecordSearch";
+import { findDiaryRecords } from "./findDiaryRecords";
 import type { DiaryPage } from "./diaryTypes";
 const pages: DiaryPage[] = [
   {

@@ -2,9 +2,16 @@ import { Button, SearchInput } from "@comet/ui";
 import { useMemo, useState } from "react";
 import type { DataRecord } from "../toolData";
 import type { DiaryPage } from "./diaryTypes";
-import { findDiaryRecords } from "./diaryRecordSearch";
+import { findDiaryRecords } from "./findDiaryRecords";
+import { dayDate } from "./plannerData";
 import * as s from "./diaryEnvelope.css";
 import * as layout from "./diary.css";
+
+const dateLabel = new Intl.DateTimeFormat("ko-KR", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
 
 export function DiaryRecordSearch({
   pages,
@@ -44,10 +51,12 @@ export function DiaryRecordSearch({
           {hits.slice(0, limit).map((hit) => (
             <div key={JSON.stringify([hit.page.id, hit.id])} className={s.listItem}>
               <button type="button" className={layout.navItem} onClick={() => onOpen(hit.page)}>
-                <strong>{hit.page.date ?? hit.page.title}</strong>
-                {!hit.page.date && hit.date && <> · {hit.date}</>}
+                <strong>
+                  {hit.page.date ? dateLabel.format(dayDate(hit.page.date)) : hit.page.title}
+                </strong>
+                {!hit.page.date && hit.date && <> · {dateLabel.format(dayDate(hit.date))}</>}
                 <br />
-                {hit.snippet}
+                {hit.id === "title" ? "페이지 이름에서 찾았어요" : hit.snippet}
               </button>
             </div>
           ))}

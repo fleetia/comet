@@ -58,7 +58,7 @@ it.each(["get_planner_note_target", "get_planner_view_target"])(
       }),
     );
     await waitFor(() => expect(native.command).toHaveBeenCalledWith(pending));
-    act(() => native.listeners.get("planner-tab")?.({ payload: "todos" }));
+    act(() => native.listeners.get("planner-tab")?.({ payload: "record-search" }));
     await act(async () =>
       resolve(
         pending === "get_planner_note_target"
@@ -66,7 +66,7 @@ it.each(["get_planner_note_target", "get_planner_view_target"])(
           : { entity: "page", targetId: "old-page" },
       ),
     );
-    expect(onTab).toHaveBeenLastCalledWith("todos", true);
+    expect(onTab).toHaveBeenLastCalledWith("record-search", true);
     expect(onNote).not.toHaveBeenCalled();
     expect(setViewTarget).toHaveBeenLastCalledWith(null);
     expect(setViewTarget).not.toHaveBeenCalledWith({ entity: "page", targetId: "old-page" });
