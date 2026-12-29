@@ -17,6 +17,7 @@ import { useDiaryToday } from "./useDiaryToday";
 import { useDiaryNativeEvents, type DiaryViewTarget } from "./useDiaryNativeEvents";
 import { DiaryLeaveDialog } from "./DiaryLeaveDialog";
 import { DiaryRail } from "./DiaryRail";
+import { DiaryRecordSearch } from "./DiaryRecordSearch";
 import { DiaryEnvelopeIndex } from "./DiaryEnvelopeIndex";
 import { DiaryPageToolbar } from "./DiaryPageToolbar";
 import { isPlannerTool, toolForTab, type DiaryTool, type View } from "./diaryNavigation";
@@ -80,6 +81,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
     new URLSearchParams(location.search).get("tab") === "calendar" ? "month" : "day",
   );
   const [pageId, setPageId] = useState("");
+  const [recordQuery, setRecordQuery] = useState("");
   const [envelopeId, setEnvelopeId] = useState("");
   const [restoredPlannerTool] = useState<DiaryTool | null>(() => {
     try {
@@ -743,6 +745,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
                   />
                 </div>
               )}
+              {tool === "record-search" && <DiaryRecordSearch pages={pages} items={items} query={recordQuery} onQuery={setRecordQuery} onOpen={openPage} />}
               {tool === "organizer" && <OrganizerRecords />}
               {tool === "habits" && diary.state && (
                 <DiaryHabits
