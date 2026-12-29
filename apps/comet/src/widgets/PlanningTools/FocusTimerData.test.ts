@@ -3,6 +3,9 @@ import {
   appUsageTime,
   elapsedWithin,
   focusBuckets,
+  focusComparison,
+  focusComparisonLabel,
+  focusTasks,
   focusSessions,
   readAppUsage,
   taskFocusInput,
@@ -118,4 +121,56 @@ describe("actual focus time", () => {
       expect(readAppUsage({ target: { id: "app", name: "App" }, elapsedMs })?.elapsedMs).toBe(0);
     }
   });
+});
+
+it("groups by task identity or trimmed title, clipping segments and taking the latest linked title", () => {
+  const rows = [
+    { ...session([{ startAt: 10, endAt: 50 }]), title: "옛 이름", todoId: "a" },
+    { ...session([{ startAt: 80, endAt: 110 }]), title: "새 이름", todoId: "a" },
+    { ...session([{ startAt: 60, endAt: 75 }]), title: " 새 이름 " },
+    { ...session([{ startAt: 75, endAt: 80 }]), title: "새 이름" },
+    { ...session([{ startAt: 150, endAt: 180 }]), title: "다른 기간" },
+  ];
+  const groups = focusTasks(focusSessions({ sessions: rows }, 100), 20, 100);
+  expect(groups.map(({ title, count, elapsedMs }) => [title, count, elapsedMs])).toEqual([
+    ["새 이름", 2, 50],
+    ["새 이름", 2, 20],
+  ]);
+});
+it("compares unfinished weeks through the same weekday and time; complete weeks in full", () => {
+  const start = at("2026-10-05T00:00"),
+    end = at("2026-10-12T00:00"),
+    now = at("2026-10-07T15:00");
+  const records = [
+    session([
+      { startAt: at("2026-09-30T14:00"), endAt: at("2026-09-30T16:00") },
+      { startAt: at("2026-10-07T13:00"), endAt: now },
+    ]),
+  ];
+  expect(focusComparison(records, "week", start, end, now)).toEqual({
+    partial: true,
+    delta: 3600000,
+  });
+  expect(focusComparison(records, "week", start, end, end)).toEqual({ partial: false, delta: 0 });
+  expect(focusComparison(records, "week", start, end, at("2026-10-07T12:00"))).toBeNull();
+});
+
+it("labels historical comparisons relatively and treats subsecond differences as equal", () => {
+  expect(focusComparisonLabel("day", { partial: false, delta: -999 })).toBe(
+    "전날과 집중 시간이 같아요",
+  );
+  expect(focusComparisonLabel("month", { partial: false, delta: 999 })).toBe(
+    "이전 달과 집중 시간이 같아요",
+  );
+  expect(focusComparisonLabel("week", { partial: false, delta: 60000 })).toBe(
+    "이전 주보다 1분 많아요",
+  );
+  expect(focusComparisonLabel("week", { partial: true, delta: -60000 })).toBe(
+    "지난주 같은 때보다 1분 적어요",
+  );
+});
+it("includes live elapsed time in the task but counts only completed sessions", () => {
+  const record = session([{ startAt: 10, endAt: 90 }]);
+  const groups = focusTasks([record, { ...record, id: "live", active: true }], 20, 50);
+  expect(groups).toMatchObject([{ elapsedMs: 60, count: 1 }]);
 });

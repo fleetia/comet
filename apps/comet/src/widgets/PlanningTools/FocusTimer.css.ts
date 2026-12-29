@@ -64,7 +64,10 @@ export const notificationDetails = style({
 globalStyle(`${notificationDetails} > summary`, { display: "inline", cursor: "pointer" });
 globalStyle(`${notificationDetails}[open] > div`, { marginTop: 8, color: tokens["color/ink-2"] });
 export const sessionOptions = style({ fontSize: 12.5, color: tokens["color/ink-2"] });
-globalStyle(`${sessionOptions} > summary`, { cursor: "pointer", color: tokens["color/cat-record"] });
+globalStyle(`${sessionOptions} > summary`, {
+  cursor: "pointer",
+  color: tokens["color/cat-record"],
+});
 globalStyle(`${sessionOptions}[open] > div`, { display: "grid", gap: 8, marginTop: 8 });
 export const toolbar = style({
   display: "flex",
@@ -361,7 +364,10 @@ export const total = style({
   fontSize: 30,
   fontVariantNumeric: "tabular-nums",
 });
-export const detailTime = style([total, { margin: `${tokens["spacing/space-16"]} 0 ${tokens["spacing/space-6"]}` }]);
+export const detailTime = style([
+  total,
+  { margin: `${tokens["spacing/space-16"]} 0 ${tokens["spacing/space-6"]}` },
+]);
 export const prose = style({
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
@@ -369,7 +375,10 @@ export const prose = style({
   fontSize: tokens["typography/sans/body/fontSize"],
 });
 export const empty = style([quiet, { padding: `${tokens["spacing/space-16"]} 0` }]);
-export const error = style({ color: tokens["color/danger"], fontSize: tokens["typography/sans/caption/fontSize"] });
+export const error = style({
+  color: tokens["color/danger"],
+  fontSize: tokens["typography/sans/caption/fontSize"],
+});
 export const notice = style({
   background: tokens["color/primary"],
   borderRadius: tokens["radius/radius-9"],
@@ -953,3 +962,23 @@ globalStyle(`${timerCard} > span`, { width: "100%", minWidth: 0 });
 globalStyle(`${timerCard} > span > input`, { width: "100%" });
 globalStyle(`${timerCard} > ${controlFields} > span`, { width: "100%", minWidth: 0 });
 globalStyle(`${timerCard} > ${controlFields} > span > input`, { width: "100%" });
+
+export const taskRow = style({
+  display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr) auto",
+  columnGap: tokens["spacing/space-8"],
+  rowGap: tokens["spacing/space-4"],
+});
+export const taskGroupTitle = style({ overflowWrap: "anywhere", color: tokens["color/ink"] });
+export const taskTrack = style({
+  gridColumn: "1/-1",
+  height: tokens["spacing/space-4"],
+  background: tokens["color/divider"],
+  overflow: "hidden",
+  borderRadius: tokens["radius/radius-9"],
+});
+export const taskFill = style({
+  display: "block",
+  height: "100%",
+  background: tokens["color/ink-2"],
+});

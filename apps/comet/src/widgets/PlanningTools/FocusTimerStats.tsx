@@ -2,12 +2,21 @@ import { Button, ChartBarItem, FocusRecordRow, FormField, IconButton, Textarea }
 import { FocusPanel } from "./FocusPanel";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { localDay, text, type DataRecord, type ToolAction } from "../toolData";
-import { clockLabel, formatPlannerDate, moveDay, movePeriod, periodAnchor } from "../Planner/plannerData";
+import {
+  clockLabel,
+  formatPlannerDate,
+  moveDay,
+  movePeriod,
+  periodAnchor,
+} from "../Planner/plannerData";
 import {
   appUsageTime,
   elapsedWithin,
   focusBuckets,
   focusDuration,
+  focusComparison,
+  focusComparisonLabel,
+  focusTasks,
   type FocusBucket,
   type FocusPeriod,
   type FocusSession,
@@ -55,6 +64,7 @@ export function FocusTimerStats({
   const [period, setPeriod] = useState<FocusPeriod>("week");
   const [anchor, setAnchor] = useState(day);
   const [bucketKey, setBucketKey] = useState<string | null>(day);
+  const [expandedScope, setExpandedScope] = useState<string | null>(null);
   const selected = sessions.find((session) => session.id === selectedId);
   const buckets = focusBuckets(sessions, period, anchor);
   const chosen = buckets.find((bucket) => bucket.key === bucketKey);
@@ -81,6 +91,11 @@ export function FocusTimerStats({
         : formatPlannerDate(anchor, period);
   const scopeStart = chosen?.startAt ?? first?.startAt ?? 0;
   const scopeEnd = chosen?.endAt ?? last?.endAt ?? 0;
+  const groups = focusTasks(sessions, scopeStart, scopeEnd);
+  const scopeTotal = chosen?.elapsedMs ?? total;
+  const scopeKey = `${period}:${scopeStart}:${scopeEnd}`;
+  const expanded = expandedScope === scopeKey;
+  const comparison = focusComparison(sessions, period, first.startAt, last.endAt, Date.now());
   const scopeLabel = chosen ? bucketRangeLabel(chosen, period) : label;
   const chosenScopeName = period === "week" || period === "month" ? "이 날짜" : "선택 구간";
   const scopeName = chosen ? chosenScopeName : "이 기간";
@@ -139,6 +154,9 @@ export function FocusTimerStats({
             />
           </div>
         </div>
+        {comparison && (
+          <span className={s.caption}>{focusComparisonLabel(period, comparison)}</span>
+        )}
       </div>
       <div className={s.recordsChart} data-dense={buckets.length > 12}>
         {buckets.map((bucket) => (
@@ -169,6 +187,37 @@ export function FocusTimerStats({
           />
         ))}
       </div>
+      {groups.length > 0 && (
+        <section className={s.recordsSection} aria-label="할 일별 집중 시간">
+          <h2 className={s.noteHeading}>{scopeLabel} · 할 일별 집중</h2>
+          {(expanded ? groups : groups.slice(0, 5)).map((group) => {
+            const percent = Math.round((100 * group.elapsedMs) / scopeTotal);
+            return (
+              <div className={s.taskRow} key={group.key}>
+                <strong className={s.taskGroupTitle}>{group.title}</strong>
+                <span className={s.caption}>
+                  {focusDuration(group.elapsedMs)} · {group.count}회 · {percent}%
+                </span>
+                <span className={s.taskTrack} aria-hidden="true">
+                  <span
+                    className={s.taskFill}
+                    style={{ width: `${(100 * group.elapsedMs) / scopeTotal}%` }}
+                  />
+                </span>
+              </div>
+            );
+          })}
+          {groups.length > 5 && (
+            <Button
+              variant="ghost"
+              aria-expanded={expanded}
+              onClick={() => setExpandedScope(expanded ? null : scopeKey)}
+            >
+              {expanded ? "접기" : `더 보기 (${groups.length - 5})`}
+            </Button>
+          )}
+        </section>
+      )}
       <p className={s.recordsHelp}>
         휴식과 일시정지는 빼고 실제로 집중한 시간이에요.{" "}
         <button
@@ -327,8 +376,8 @@ function FocusSessionDetail({
       <span className={s.caption}>이번 집중 전체</span>
       <strong className={s.detailTime}>{focusDuration(session.elapsedMs)}</strong>
       <p className={s.quiet}>
-        {formatPlannerDate(localDay(new Date(session.startedAt)))} · {clockLabel(session.startedAt)}–
-        {clockLabel(session.endedAt)}
+        {formatPlannerDate(localDay(new Date(session.startedAt)))} · {clockLabel(session.startedAt)}
+        –{clockLabel(session.endedAt)}
       </p>
       <h2 className={s.headingText}>{session.title}</h2>
       {session.includesAwayTime && <p className={s.quiet}>자리 비움 포함</p>}

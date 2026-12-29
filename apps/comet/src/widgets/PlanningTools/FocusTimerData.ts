@@ -11,6 +11,7 @@ export type FocusAppUsage = {
 export type FocusSession = {
   id: string;
   title: string;
+  todoId?: string;
   startedAt: number;
   endedAt: number;
   elapsedMs: number;
@@ -78,6 +79,7 @@ export function focusSessions(data: DataRecord, now: number): FocusSession[] {
 function readSession(session: DataRecord): FocusSession {
   return {
     id: text(session.id),
+    todoId: text(session.todoId).trim() || undefined,
     title: text(session.title) || "집중",
     startedAt: number(session.startedAt),
     endedAt: number(session.endedAt),
@@ -205,4 +207,83 @@ export function focusDuration(milliseconds: number): string {
 export function countdown(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function focusTasks(sessions: FocusSession[], start: number, end: number) {
+  const groups = new Map<
+    string,
+    { key: string; title: string; last: number; elapsedMs: number; count: number }
+  >();
+  for (const session of sessions) {
+    const elapsedMs = elapsedWithin(session, start, end);
+    if (!elapsedMs) continue;
+    const title = session.title.trim() || "집중";
+    const key = session.todoId ? `id:${session.todoId}` : `name:${title}`;
+    const entry = groups.get(key) ?? {
+      key,
+      title,
+      last: session.startedAt,
+      elapsedMs: 0,
+      count: 0,
+    };
+    if (session.startedAt >= entry.last) {
+      entry.title = title;
+      entry.last = session.startedAt;
+    }
+    entry.elapsedMs += elapsedMs;
+    if (!session.active) entry.count++;
+    groups.set(key, entry);
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) => b.elapsedMs - a.elapsedMs || b.last - a.last || a.key.localeCompare(b.key),
+  );
+}
+
+export function focusComparison(
+  sessions: FocusSession[],
+  period: FocusPeriod,
+  start: number,
+  end: number,
+  now: number,
+) {
+  if (now <= start || end <= start) return null;
+  const previousStart = new Date(start);
+  if (period === "year") previousStart.setFullYear(previousStart.getFullYear() - 1);
+  else if (period === "month") previousStart.setMonth(previousStart.getMonth() - 1);
+  else previousStart.setDate(previousStart.getDate() - (period === "week" ? 7 : 1));
+  let previousEnd = start;
+  const partial = now < end;
+  if (partial) {
+    const cutoff = new Date(now);
+    if (period === "day" || period === "week")
+      cutoff.setDate(cutoff.getDate() - (period === "week" ? 7 : 1));
+    else {
+      const originalDay = cutoff.getDate();
+      cutoff.setDate(1);
+      if (period === "month") cutoff.setMonth(cutoff.getMonth() - 1);
+      else cutoff.setFullYear(cutoff.getFullYear() - 1);
+      const lastDay = new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 0).getDate();
+      if (originalDay > lastDay) {
+        cutoff.setDate(lastDay + 1);
+        cutoff.setHours(0, 0, 0, 0);
+      } else cutoff.setDate(originalDay);
+    }
+    previousEnd = Math.min(start, cutoff.getTime());
+  }
+  const sum = (from: number, to: number) =>
+    sessions.reduce((acc, session) => acc + elapsedWithin(session, from, to), 0);
+  const previous = sum(previousStart.getTime(), previousEnd);
+  return previous > 0 ? { partial, delta: sum(start, Math.min(now, end)) - previous } : null;
+}
+
+export function focusComparisonLabel(
+  period: FocusPeriod,
+  comparison: { partial: boolean; delta: number },
+): string {
+  const prior = comparison.partial
+    ? `${{ day: "어제", week: "지난주", month: "지난달", year: "지난해" }[period]} 같은 때`
+    : { day: "전날", week: "이전 주", month: "이전 달", year: "이전 해" }[period];
+  if (Math.abs(comparison.delta) < 1000)
+    return `${prior}${prior.endsWith("날") || prior.endsWith("달") ? "과" : "와"} 집중 시간이 같아요`;
+  return `${prior}보다 ${focusDuration(Math.abs(comparison.delta))} ${comparison.delta > 0 ? "많아요" : "적어요"}`;
 }
