@@ -22,8 +22,9 @@ export function DiaryOnThisDay({
         {entries.map(({ date, id, note, review }) => (
           <SettingsRow className={s.row} key={date + "/" + id} onClick={() => openDay(date)}>
             <span className={s.year}>{date.slice(0, 4)}년</span>
-            {note && <span className={s.text}>{note}</span>}
-            {review && <span className={s.text}>한 줄 평 · {review}</span>}
+            <span className={s.text}>
+              {[note, review && `한 줄 평 · ${review}`].filter(Boolean).join("\n")}
+            </span>
           </SettingsRow>
         ))}
       </div>
