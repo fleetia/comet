@@ -63,7 +63,11 @@ export const form = style({
   gap: tokens["spacing/space-8"],
   minWidth: 0,
 });
-export const checklist = style({ display: "flex", flexDirection: "column", gap: tokens["spacing/space-6"] });
+export const checklist = style({
+  display: "flex",
+  flexDirection: "column",
+  gap: tokens["spacing/space-6"],
+});
 export const checkRow = style([
   row,
   { padding: "6px 12px", minHeight: 40, boxSizing: "border-box" },
@@ -93,7 +97,11 @@ export const note = style({
     },
   },
 });
-export const noteTitle = style({ margin: 0, fontSize: tokens["typography/sans/caption/fontSize"], fontWeight: 600 });
+export const noteTitle = style({
+  margin: 0,
+  fontSize: tokens["typography/sans/caption/fontSize"],
+  fontWeight: 600,
+});
 export const noteBody = style({
   margin: 0,
   whiteSpace: "pre-wrap",
@@ -239,11 +247,13 @@ export const createTextarea = style({
 export const createField = style({
   display: "grid",
   gridTemplateColumns: "76px minmax(0,1fr)",
+  "@media": { "(max-width: 480px)": { gridTemplateColumns: "minmax(0,1fr)", gap: 4 } },
   alignItems: "center",
   gap: 12,
   minHeight: 34,
 });
 export const createLabel = style({
+  "@media": { "(max-width: 480px)": { textAlign: "left" } },
   textAlign: "right",
   fontSize: 13,
   lineHeight: "18px",

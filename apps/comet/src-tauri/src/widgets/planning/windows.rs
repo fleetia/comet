@@ -163,7 +163,7 @@ fn validate_view_target(
             }
             false
         }
-        ("envelope", "envelopes") => crate::widgets::storage::instances(db)?
+        ("envelope" | "envelope-template", "envelopes") => crate::widgets::storage::instances(db)?
             .iter()
             .any(|widget| {
                 widget.kind == "preparation"
@@ -334,7 +334,14 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        assert!(
+            validate_view_target(&db, "envelopes", Some("envelope-template"), Some("trip-bag"))
+                .unwrap()
+                .is_some()
+        );
         for (tab, entity, id) in [
+            ("envelopes", Some("envelope-template"), Some("missing")),
+            ("today", Some("envelope-template"), Some("trip-bag")),
             ("envelopes", Some("envelope"), Some("missing")),
             ("today", Some("envelope"), Some("trip-bag")),
             ("calendar", Some("page"), Some(page_id)),
