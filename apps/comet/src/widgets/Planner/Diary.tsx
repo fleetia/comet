@@ -28,6 +28,7 @@ import { discardAllEmbeddedPreparationDrafts } from "../PreparationTool/Preparat
 import { DiaryEnvelope, envelopeTitle } from "./DiaryEnvelope";
 import { OrganizerRecords } from "./OrganizerRecords";
 import { DiaryJournal } from "./DiaryJournal";
+import { DiaryOnThisDay } from "./DiaryOnThisDay";
 import { DiaryNotes, discardDiaryEnvelopeNoteDrafts } from "./DiaryNotes";
 import { DiaryPage, discardDiaryPageDraft, type DiaryPageProps } from "./DiaryPage";
 import { DiaryCollectionPage, discardDiaryCollectionDraft } from "./DiaryCollectionPage";
@@ -801,6 +802,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
                           {pageDraftDay && pageDraftDay !== day && (
                             <p className={s.caption}>작성 중인 {pageDraftDay} 기록이에요.</p>
                           )}
+                          <DiaryOnThisDay key={day + "-memories"} pages={pages} day={day} openDay={(date) => openDay(date, "day", "journal")} />
                           {diaryPageContent}
                           <DiaryJournal key={day} date={day} />
                         </>
