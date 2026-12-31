@@ -2540,3 +2540,48 @@ it("removes all embedded preparation drafts when discarding planner edits on win
   expect(localStorage.getItem("comet:unrelated")).toBe("preserved");
   await waitFor(() => expect(native.destroy).toHaveBeenCalledOnce());
 });
+
+it("guards an incoming native envelope template behind a journal draft", async () => {
+  widgets.widgets = [
+    widget("preparation", {
+      envelopes: [
+        {
+          id: "trip",
+          title: "여행 준비",
+          checks: [{ id: "bag", text: "여권", done: true }],
+          links: [],
+          todoIds: [],
+        },
+      ],
+    }),
+  ];
+  await openDiary();
+  fireEvent.click(
+    opened().getByRole("button", { name: "할 일, 떠오른 생각, 오늘의 일을 한 줄로…" }),
+  );
+  fireEvent.change(opened().getByRole("textbox", { name: "새 기록 내용" }), {
+    target: { value: "지우면 안 되는 초안" },
+  });
+  const request = () =>
+    act(() => {
+      for (const [event, callback] of vi.mocked(listen).mock.calls)
+        if (event === "planner-view-target")
+          callback({ event, id: 1, payload: { entity: "envelope-template", targetId: "trip" } });
+    });
+  request();
+  await screen.findByRole("dialog", { name: "작성 중인 내용이 있어요" });
+  expect(screen.queryByRole("dialog", { name: "새 준비 봉투" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "계속 작성" }));
+  expect(opened().getByRole("textbox", { name: "새 기록 내용" })).toHaveProperty(
+    "value",
+    "지우면 안 되는 초안",
+  );
+  request();
+  fireEvent.click(await screen.findByRole("button", { name: "저장하지 않고 이동" }));
+  const form = within(await screen.findByRole("dialog", { name: "새 준비 봉투" }));
+  expect(form.getByLabelText("챙길 것")).toHaveProperty("value", "여권");
+  expect(actions("execute_widget")).toEqual([]);
+  expect(actions("update_diary")).toEqual([]);
+  fireEvent.click(form.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog", { name: "작성 중인 내용이 있어요" })).toBeNull();
+});

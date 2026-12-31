@@ -242,3 +242,32 @@ it("reuses editable checks without splitting internal lines or copying source li
   expect(onCreate.mock.calls[1]).toEqual(onCreate.mock.calls[0]);
   expect(seed).toEqual(original);
 });
+
+it("shows plain copied checks in one field, treats untouched values as clean, and marks edits dirty", async () => {
+  const onDirtyChange = vi.fn();
+  const onCreate = vi.fn().mockResolvedValue("created");
+  const checks = Array.from({ length: 12 }, (_, i) => ({ text: `항목 ${i + 1}`, done: true }));
+  render(
+    <PreparationCreate
+      events={[]}
+      busy={false}
+      onCreate={onCreate}
+      onClose={vi.fn()}
+      onDirtyChange={onDirtyChange}
+      persistDraft
+      seed={{ title: "여행", checks }}
+    />,
+  );
+  expect(screen.queryByLabelText("가져온 챙길 것 1")).toBeNull();
+  expect(screen.getByLabelText("챙길 것")).toHaveProperty(
+    "value",
+    checks.map((x) => x.text).join("\n"),
+  );
+  expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  expect(localStorage.getItem("comet:diary:preparation-create")).toBeNull();
+  fireEvent.change(screen.getByLabelText("챙길 것"), { target: { value: "여권\n모자" } });
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole("button", { name: "만들기" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+  expect(onCreate.mock.calls[0][0].checks).toEqual(["여권", "모자"]);
+});

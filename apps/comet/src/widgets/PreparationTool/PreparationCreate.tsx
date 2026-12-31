@@ -16,18 +16,23 @@ type PreparationDraft = {
   date: string;
   checks: string;
   copiedChecks?: string[];
+  reused?: boolean;
   templateId: string;
   reminderDays: string;
   attempt: { id: string; input: DataRecord } | null;
 };
 
 export function preparationSeed(source: DataRecord): Partial<PreparationDraft> {
+  const labels = rows(source.checks).map((item) => text(item.text));
+  const multiline = labels.some((label) => /[\r\n]/.test(label));
   return {
+    reused: true,
+    checks: multiline ? "" : labels.join("\n"),
     name: text(source.title) || text(source.eventLabel) || "준비 봉투",
     when: "undated",
     date: "",
     eventId: "",
-    copiedChecks: rows(source.checks).map((item) => text(item.text)),
+    copiedChecks: multiline ? labels : undefined,
     reminderDays:
       [0, 1, 3, 7].includes(Number(source.reminderDays)) && source.reminderDays != null
         ? String(source.reminderDays)
@@ -35,7 +40,7 @@ export function preparationSeed(source: DataRecord): Partial<PreparationDraft> {
   };
 }
 
-function readDraft(): Partial<PreparationDraft> {
+export function readPreparationDraft(): Partial<PreparationDraft> {
   try {
     return JSON.parse(localStorage.getItem(PREPARATION_DRAFT_KEY) || "null") ?? {};
   } catch {
@@ -62,7 +67,7 @@ export function PreparationCreate({
 }): ReactElement {
   const compositionGuard = useCompositionGuard();
   const [initial] = useState(() =>
-    seed ? preparationSeed(seed) : persistDraft ? readDraft() : {},
+    seed ? preparationSeed(seed) : persistDraft ? readPreparationDraft() : {},
   );
   const [name, setName] = useState(initial.name ?? "");
   const [when, setWhen] = useState(initial.when ?? "undated");
@@ -80,15 +85,28 @@ export function PreparationCreate({
   const pending = useRef(false);
   const report = useRef(onDirtyChange);
   report.current = onDirtyChange;
-  const dirty = Boolean(
-    name ||
-    copiedChecks ||
-    checks ||
-    templateId ||
-    when !== "undated" ||
-    reminderDays !== "inherit" ||
-    attempt,
-  );
+  const reused = initial.reused || Boolean(initial.copiedChecks);
+  const changedFromSeed =
+    seed &&
+    (name !== initial.name ||
+      when !== initial.when ||
+      date !== initial.date ||
+      eventId !== initial.eventId ||
+      checks !== (initial.checks ?? "") ||
+      JSON.stringify(copiedChecks) !== JSON.stringify(initial.copiedChecks) ||
+      templateId !== (initial.templateId ?? "") ||
+      reminderDays !== initial.reminderDays);
+  const dirty = seed
+    ? Boolean(changedFromSeed || attempt)
+    : Boolean(
+        name ||
+        copiedChecks ||
+        checks ||
+        templateId ||
+        when !== "undated" ||
+        reminderDays !== "inherit" ||
+        attempt,
+      );
   useEffect(() => {
     if (!persistDraft) return;
     try {
@@ -102,6 +120,7 @@ export function PreparationCreate({
             date,
             checks,
             copiedChecks,
+            reused,
             templateId,
             reminderDays,
             attempt,
@@ -120,6 +139,7 @@ export function PreparationCreate({
     date,
     checks,
     copiedChecks,
+    reused,
     templateId,
     reminderDays,
     attempt,
@@ -180,6 +200,7 @@ export function PreparationCreate({
             date,
             checks,
             copiedChecks,
+            reused,
             templateId,
             reminderDays,
             attempt: request,
@@ -246,7 +267,7 @@ export function PreparationCreate({
           void create();
         }}
       >
-        {copiedChecks && (
+        {reused && (
           <p className={s.caption}>
             이름, 챙길 것, 알림만 가져왔어요. 연결된 할 일, 자료 링크, 메모는 가져오지 않아요.
           </p>
@@ -357,7 +378,7 @@ export function PreparationCreate({
               fill
               className={s.createTextarea}
               id="envelope-create-checks"
-              rows={3}
+              rows={reused && !copiedChecks ? 6 : 3}
               value={checks}
               disabled={locked}
               placeholder="한 줄에 하나씩 적어 주세요"
