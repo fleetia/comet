@@ -227,6 +227,13 @@ export function PreparationTool({
           <DiaryEnvelope
             key={`${widget.id}:${text(envelope.id)}:${version}`}
             envelope={envelope}
+            onReuse={() => {
+              void command("open_planner_view", {
+                tab: "envelopes",
+                entity: "envelope-template",
+                targetId: text(envelope.id),
+              }).catch((cause: unknown) => setError(errorText(cause)));
+            }}
             preparation={widget}
             items={items}
             events={events}

@@ -49,6 +49,7 @@ export function DiaryEnvelope({
   onFocusTask,
   onFocusEnvelope,
   onOpenEvent,
+  onReuse,
   onCreateTask,
   onCreatedTaskLinked,
   onOpenPage,
@@ -72,6 +73,7 @@ export function DiaryEnvelope({
   onEditTask?: (item: DataRecord) => void;
   onFocusTask?: (item: DataRecord) => void;
   onFocusEnvelope?: () => void;
+  onReuse?: () => void;
   onOpenEvent?: (event: DataRecord, day: string) => void;
   onCreateTask: (title: string) => Promise<string | null>;
   onCreatedTaskLinked?: () => void;
@@ -398,6 +400,19 @@ export function DiaryEnvelope({
         )}
         {menuOpen && (
           <div className={s.actions}>
+            {onReuse && (
+              <Button
+                variant="ghost"
+                size="small"
+                disabled={disabled}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onReuse();
+                }}
+              >
+                이 봉투로 새로 준비하기
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="small"

@@ -1,4 +1,4 @@
-import { Button, Surface } from "@comet/ui";
+import { Button, Dialog, Surface } from "@comet/ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { command, errorText, isDesktop } from "../../hooks/useSnapshot";
@@ -23,7 +23,11 @@ import { isPlannerTool, toolForTab, type DiaryTool, type View } from "./diaryNav
 import { localDay, record, rows, text, type DataRecord } from "../toolData";
 import type { WidgetView } from "../types";
 import { DiaryCalendar } from "./DiaryCalendar";
-import { PreparationCreate } from "../PreparationTool/PreparationCreate";
+import {
+  PreparationCreate,
+  PREPARATION_DRAFT_KEY,
+  readPreparationDraft,
+} from "../PreparationTool/PreparationCreate";
 import { discardAllEmbeddedPreparationDrafts } from "../PreparationTool/PreparationTool";
 import { DiaryEnvelope, envelopeTitle } from "./DiaryEnvelope";
 import { OrganizerRecords } from "./OrganizerRecords";
@@ -105,6 +109,37 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
   const [plannerHeader, setPlannerHeader] = useState<HTMLDivElement | null>(null);
   const [toolDismissVersion, setToolDismissVersion] = useState(0);
   const [toolResetVersion, setToolResetVersion] = useState(0);
+  const [reuse, setReuse] = useState<{ source: DataRecord; key: number } | null>(null);
+  const [replace, setReplace] = useState<DataRecord | null>(null);
+  const reuseKey = useRef(0);
+  function startReuse(source: DataRecord): void {
+    setReplace(null);
+    // Confirming replacement covers only the creation draft, not other edits.
+    if (saving || creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
+      setFailure("먼저 저장 중이던 봉투의 결과를 확인해 주세요.");
+      return;
+    }
+    const apply = () => {
+      if (creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
+        setFailure("먼저 저장 중이던 봉투의 결과를 확인해 주세요.");
+        return;
+      }
+      setReuse({ source, key: ++reuseKey.current });
+      creation.start("envelope");
+    };
+    if (otherUnsaved) navigate(apply);
+    else apply();
+  }
+  function requestReuse(source: DataRecord): void {
+    if (saving || creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
+      setFailure("먼저 저장 중이던 봉투의 결과를 확인해 주세요.");
+      if (!saving && creating !== "envelope") {
+        setReuse(null);
+        creation.start("envelope");
+      }
+    } else if (localStorage.getItem(PREPARATION_DRAFT_KEY)) setReplace(source);
+    else startReuse(source);
+  }
   const [viewTarget, setViewTarget] = useState<DiaryViewTarget | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [collection, setCollection] = useState<"pages" | "envelopes" | null>(() =>
@@ -255,18 +290,18 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
     pending,
     createTask,
   });
+  const otherUnsaved =
+    pageDirty ||
+    pageMenuDirty ||
+    featureDirty ||
+    calendarDirty ||
+    Boolean(editing) ||
+    Boolean(name) ||
+    Boolean(quickTask.title) ||
+    toolState.blocking;
   const { leave, setLeave, navigate, navigateRef, blocking } = useDiaryLeave({
     saving,
-    unsaved:
-      pageDirty ||
-      pageMenuDirty ||
-      featureDirty ||
-      calendarDirty ||
-      Boolean(editing) ||
-      envelopeCreateDirty ||
-      Boolean(name) ||
-      Boolean(quickTask.title) ||
-      toolState.blocking,
+    unsaved: otherUnsaved || envelopeCreateDirty,
     closingUnsaved: notesDirty || toolState.dirty,
   });
   useDiaryToday(followingToday, day, setDay);
@@ -375,6 +410,12 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
       if (page) openPage(page);
       else if (viewTarget.fallbackToToday) openDay(localDay(), "day", "summary", true);
       else setFailure("해당 기록을 현재 찾을 수 없어요. 원본이 삭제되었는지 확인해 주세요.");
+      return;
+    }
+    if (viewTarget.entity === "envelope-template") {
+      const source = envelopes.find((value) => value.id === viewTarget.targetId);
+      if (source) requestReuse(source);
+      else setFailure("해당 봉투를 현재 찾을 수 없어요.");
       return;
     }
     if (viewTarget.entity === "envelope") {
@@ -701,7 +742,10 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
               onPlannerHeader={setPlannerHeader}
               onAdd={() => {
                 if (collection) {
-                  navigate(() => creation.start(collection === "pages" ? "page" : "envelope"));
+                  navigate(() => {
+                    setReuse(null);
+                    creation.start(collection === "pages" ? "page" : "envelope");
+                  });
                   return;
                 }
                 if (!tool && view !== "day") {
@@ -823,6 +867,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
                     <DiaryEnvelope
                       key={`${text(envelope.id)}:${pageContentVersion}`}
                       envelope={envelope}
+                      onReuse={() => requestReuse(envelope)}
                       preparation={preparation}
                       items={items}
                       events={events}
@@ -950,8 +995,30 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
         onClose={creation.closePage}
         onSubmit={() => void creation.saveNew()}
       />
+      {replace && (
+        <Dialog
+          isOpen
+          title="쓰던 새 봉투 초안을 바꿀까요?"
+          closeLabel="취소"
+          onOpenChange={(open) => {
+            if (!open) setReplace(null);
+          }}
+          footer={
+            <div>
+              <Button variant="ghost" onClick={() => setReplace(null)}>
+                초안 유지
+              </Button>
+              <Button onClick={() => startReuse(replace)}>초안 바꾸기</Button>
+            </div>
+          }
+        >
+          쓰던 초안 대신 선택한 봉투의 이름과 챙길 것, 알림을 가져와요.
+        </Dialog>
+      )}
       {creating === "envelope" && (
         <PreparationCreate
+          key={reuse?.key ?? 0}
+          seed={reuse?.source}
           persistDraft
           events={events}
           busy={saving}

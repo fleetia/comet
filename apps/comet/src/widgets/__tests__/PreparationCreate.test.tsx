@@ -204,3 +204,70 @@ it("saves preparation settings independently and preserves the saved value on fa
     expect(act).toHaveBeenLastCalledWith("configure", { askArchiveAfterEnd: true }, widget),
   );
 });
+
+it("reuses editable checks without splitting internal lines or copying source links", async () => {
+  const seed = {
+    id: "source",
+    eventId: "old",
+    date: "2026-01-01",
+    title: "겨울 여행",
+    reminderDays: 3,
+    checks: [{ id: "check", text: "표 확인\n좌석 확인", done: true }],
+    tasks: ["old"],
+    notes: ["old"],
+    links: ["old"],
+  };
+  const original = structuredClone(seed);
+  const onCreate = vi.fn().mockResolvedValueOnce("unknown").mockResolvedValueOnce("created");
+  const props = { events: [], busy: false, onCreate, onClose: vi.fn(), persistDraft: true };
+  const view = render(<PreparationCreate {...props} seed={seed} />);
+  expect(onCreate).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("알림")).toHaveProperty("value", "3");
+  fireEvent.change(screen.getByRole("textbox", { name: "봉투 이름" }), {
+    target: { value: "다음 여행" },
+  });
+  fireEvent.change(screen.getByLabelText("챙길 것"), { target: { value: "장갑" } });
+  fireEvent.click(screen.getByRole("button", { name: "만들기" }));
+  await screen.findByRole("alert");
+  expect(onCreate.mock.calls[0][0]).toEqual({
+    title: "다음 여행",
+    checks: ["표 확인\n좌석 확인", "장갑"],
+    tasks: [],
+    reminderDays: 3,
+  });
+  view.unmount();
+  render(<PreparationCreate {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "같은 요청으로 다시 시도" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
+  expect(onCreate.mock.calls[1]).toEqual(onCreate.mock.calls[0]);
+  expect(seed).toEqual(original);
+});
+
+it("shows plain copied checks in one field, treats untouched values as clean, and marks edits dirty", async () => {
+  const onDirtyChange = vi.fn();
+  const onCreate = vi.fn().mockResolvedValue("created");
+  const checks = Array.from({ length: 12 }, (_, i) => ({ text: `항목 ${i + 1}`, done: true }));
+  render(
+    <PreparationCreate
+      events={[]}
+      busy={false}
+      onCreate={onCreate}
+      onClose={vi.fn()}
+      onDirtyChange={onDirtyChange}
+      persistDraft
+      seed={{ title: "여행", checks }}
+    />,
+  );
+  expect(screen.queryByLabelText("가져온 챙길 것 1")).toBeNull();
+  expect(screen.getByLabelText("챙길 것")).toHaveProperty(
+    "value",
+    checks.map((x) => x.text).join("\n"),
+  );
+  expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  expect(localStorage.getItem("comet:diary:preparation-create")).toBeNull();
+  fireEvent.change(screen.getByLabelText("챙길 것"), { target: { value: "여권\n모자" } });
+  expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole("button", { name: "만들기" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+  expect(onCreate.mock.calls[0][0].checks).toEqual(["여권", "모자"]);
+});

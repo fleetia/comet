@@ -2540,3 +2540,134 @@ it("removes all embedded preparation drafts when discarding planner edits on win
   expect(localStorage.getItem("comet:unrelated")).toBe("preserved");
   await waitFor(() => expect(native.destroy).toHaveBeenCalledOnce());
 });
+
+it("guards an incoming native envelope template behind a journal draft", async () => {
+  widgets.widgets = [
+    widget("preparation", {
+      envelopes: [
+        {
+          id: "trip",
+          title: "여행 준비",
+          checks: [{ id: "bag", text: "여권", done: true }],
+          links: [],
+          todoIds: [],
+        },
+      ],
+    }),
+  ];
+  await openDiary();
+  fireEvent.click(
+    opened().getByRole("button", { name: "할 일, 떠오른 생각, 오늘의 일을 한 줄로…" }),
+  );
+  fireEvent.change(opened().getByRole("textbox", { name: "새 기록 내용" }), {
+    target: { value: "지우면 안 되는 초안" },
+  });
+  const request = () =>
+    act(() => {
+      for (const [event, callback] of vi.mocked(listen).mock.calls)
+        if (event === "planner-view-target")
+          callback({ event, id: 1, payload: { entity: "envelope-template", targetId: "trip" } });
+    });
+  request();
+  await screen.findByRole("dialog", { name: "작성 중인 내용이 있어요" });
+  expect(screen.queryByRole("dialog", { name: "새 준비 봉투" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "계속 작성" }));
+  expect(opened().getByRole("textbox", { name: "새 기록 내용" })).toHaveProperty(
+    "value",
+    "지우면 안 되는 초안",
+  );
+  request();
+  fireEvent.click(await screen.findByRole("button", { name: "저장하지 않고 이동" }));
+  const form = within(await screen.findByRole("dialog", { name: "새 준비 봉투" }));
+  expect(form.getByLabelText("챙길 것")).toHaveProperty("value", "여권");
+  expect(actions("execute_widget")).toEqual([]);
+  expect(actions("update_diary")).toEqual([]);
+  fireEvent.click(form.getByRole("button", { name: "취소" }));
+  expect(screen.queryByRole("dialog", { name: "작성 중인 내용이 있어요" })).toBeNull();
+});
+
+it("lets an uncertain envelope request be deliberately discarded, but not replaced by a template", async () => {
+  const preparation = widget("preparation", {
+    envelopes: [{ id: "trip", title: "여행 준비", checks: [], links: [], todoIds: [] }],
+  });
+  widgets.widgets = [preparation];
+  execute = () => {
+    throw new Error("삭제된 위젯을 찾을 수 없어요.");
+  };
+  await openDiary();
+  fireEvent.click(screen.getByRole("link", { name: /^준비 봉투/ }));
+  fireEvent.click(opened().getByRole("button", { name: "새 준비 봉투" }));
+  const form = within(screen.getByRole("dialog", { name: "새 준비 봉투" }));
+  fireEvent.change(form.getByRole("textbox", { name: "봉투 이름" }), {
+    target: { value: "미확인 요청" },
+  });
+  fireEvent.click(form.getByRole("button", { name: "만들기" }));
+  await waitFor(() =>
+    expect(form.getByRole("button", { name: "같은 요청으로 다시 시도" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  const requestKey = "comet:diary:preparation-request";
+  const draftKey = "comet:diary:preparation-create";
+  const request = localStorage.getItem(requestKey);
+  const draft = localStorage.getItem(draftKey);
+  act(() => {
+    for (const [event, callback] of vi.mocked(listen).mock.calls)
+      if (event === "planner-view-target")
+        callback({ event, id: 1, payload: { entity: "envelope-template", targetId: "trip" } });
+  });
+  await waitFor(() =>
+    expect(screen.getByText("먼저 저장 중이던 봉투의 결과를 확인해 주세요.")).toBeTruthy(),
+  );
+  expect(localStorage.getItem(requestKey)).toBe(request);
+  expect(localStorage.getItem(draftKey)).toBe(draft);
+  expect(screen.queryByRole("dialog", { name: "쓰던 새 봉투 초안을 바꿀까요?" })).toBeNull();
+  expect(actions("execute_widget")).toHaveLength(1);
+  fireEvent.click(form.getByRole("button", { name: "취소" }));
+  fireEvent.click(await screen.findByRole("button", { name: "계속 작성" }));
+  expect(localStorage.getItem(requestKey)).toBe(request);
+  fireEvent.click(form.getByRole("button", { name: "취소" }));
+  fireEvent.click(await screen.findByRole("button", { name: "저장하지 않고 이동" }));
+  expect(localStorage.getItem(requestKey)).toBeNull();
+  expect(localStorage.getItem(draftKey)).toBeNull();
+  fireEvent.click(opened().getByRole("button", { name: "새 준비 봉투" }));
+  const fresh = within(screen.getByRole("dialog", { name: "새 준비 봉투" }));
+  expect(fresh.getByRole("textbox", { name: "봉투 이름" })).toHaveProperty("value", "");
+  fireEvent.change(fresh.getByRole("textbox", { name: "봉투 이름" }), {
+    target: { value: "새 요청" },
+  });
+  execute = (request) => {
+    preparation.data = { envelopes: [{ id: "created", ...(request.input as DataRecord) }] };
+    return "created";
+  };
+  fireEvent.click(fresh.getByRole("button", { name: "만들기" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "새 준비 봉투" })).toBeNull());
+  const requests = actions("execute_widget").map(({ request }) => request as DataRecord);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].requestId).not.toBe(requests[0].requestId);
+  expect(requests[1].input).toMatchObject({ title: "새 요청" });
+});
+
+it("replaces only an existing creation draft after a single confirmation", async () => {
+  widgets.widgets = [
+    widget("preparation", {
+      envelopes: [{ id: "trip", title: "여행 준비", checks: [], links: [], todoIds: [] }],
+    }),
+  ];
+  await openDiary();
+  fireEvent.click(screen.getByRole("link", { name: /^준비 봉투/ }));
+  fireEvent.click(opened().getByRole("button", { name: "새 준비 봉투" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "봉투 이름" }), {
+    target: { value: "적던 초안" },
+  });
+  act(() => {
+    for (const [event, callback] of vi.mocked(listen).mock.calls)
+      if (event === "planner-view-target")
+        callback({ event, id: 1, payload: { entity: "envelope-template", targetId: "trip" } });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "초안 바꾸기" }));
+  expect(screen.queryByRole("dialog", { name: "작성 중인 내용이 있어요" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "봉투 이름" })).toHaveProperty("value", "여행 준비");
+  expect(actions("execute_widget")).toEqual([]);
+});

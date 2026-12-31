@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { command, errorText, isDesktop } from "../../hooks/useSnapshot";
 
 export type DiaryViewTarget = {
-  entity: "page" | "event" | "envelope" | "todo" | "habit";
+  entity: "page" | "event" | "envelope-template" | "envelope" | "todo" | "habit";
   targetId: string;
   fallbackToToday?: boolean;
 };
@@ -105,8 +105,12 @@ export function useDiaryNativeEvents({
         typeof value !== "object" ||
         !("entity" in value) ||
         !("targetId" in value) ||
-        (value.entity !== "page" && value.entity !== "event" && value.entity !== "envelope" &&
-          value.entity !== "todo" && value.entity !== "habit") ||
+        (value.entity !== "page" &&
+          value.entity !== "event" &&
+          value.entity !== "envelope" &&
+          value.entity !== "envelope-template" &&
+          value.entity !== "todo" &&
+          value.entity !== "habit") ||
         typeof value.targetId !== "string" ||
         !value.targetId
       ) {
