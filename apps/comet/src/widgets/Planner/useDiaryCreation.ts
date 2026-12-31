@@ -4,7 +4,6 @@ import type { DataRecord } from "../toolData";
 import type { WidgetSnapshot } from "../types";
 import {
   PREPARATION_DRAFT_KEY,
-  readPreparationDraft,
   type PreparationCreateResult,
 } from "../PreparationTool/PreparationCreate";
 import type { DiaryPage, DiaryState } from "./diaryTypes";
@@ -83,8 +82,7 @@ export function useDiaryCreation({
     setName("");
   }
   function closeEnvelope(): void {
-    if (!envelopeCreateRequest.current && !readPreparationDraft().attempt)
-      localStorage.removeItem(PREPARATION_DRAFT_KEY);
+    if (!envelopeCreateRequest.current) localStorage.removeItem(PREPARATION_DRAFT_KEY);
     setCreating(null);
   }
   function discard(): void {

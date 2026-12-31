@@ -114,15 +114,21 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
   const reuseKey = useRef(0);
   function startReuse(source: DataRecord): void {
     setReplace(null);
-    navigate(() => {
-      // Never replace an attempt whose outcome has not been confirmed.
+    // Confirming replacement covers only the creation draft, not other edits.
+    if (saving || creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
+      setFailure("먼저 저장 중이던 봉투의 결과를 확인해 주세요.");
+      return;
+    }
+    const apply = () => {
       if (creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
         setFailure("먼저 저장 중이던 봉투의 결과를 확인해 주세요.");
         return;
       }
       setReuse({ source, key: ++reuseKey.current });
       creation.start("envelope");
-    });
+    };
+    if (otherUnsaved) navigate(apply);
+    else apply();
   }
   function requestReuse(source: DataRecord): void {
     if (saving || creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
@@ -284,18 +290,18 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
     pending,
     createTask,
   });
+  const otherUnsaved =
+    pageDirty ||
+    pageMenuDirty ||
+    featureDirty ||
+    calendarDirty ||
+    Boolean(editing) ||
+    Boolean(name) ||
+    Boolean(quickTask.title) ||
+    toolState.blocking;
   const { leave, setLeave, navigate, navigateRef, blocking } = useDiaryLeave({
     saving,
-    unsaved:
-      pageDirty ||
-      pageMenuDirty ||
-      featureDirty ||
-      calendarDirty ||
-      Boolean(editing) ||
-      envelopeCreateDirty ||
-      Boolean(name) ||
-      Boolean(quickTask.title) ||
-      toolState.blocking,
+    unsaved: otherUnsaved || envelopeCreateDirty,
     closingUnsaved: notesDirty || toolState.dirty,
   });
   useDiaryToday(followingToday, day, setDay);
@@ -1018,11 +1024,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
           busy={saving}
           onCreate={createEnvelope}
           onDirtyChange={setEnvelopeCreateDirty}
-          onClose={() => {
-            if (creation.envelopeCreateRequest.current || readPreparationDraft().attempt) {
-              creation.closeEnvelope();
-            } else navigate(creation.closeEnvelope);
-          }}
+          onClose={() => navigate(creation.closeEnvelope)}
         />
       )}
       {editing && todo && (
@@ -1093,9 +1095,7 @@ export function Diary({ onClose }: { onClose?: () => void } = {}): ReactElement 
           setPageDraftDay(null);
           setPageMenuDirty(false);
           setEditing(null);
-          if (creation.envelopeCreateRequest.current || readPreparationDraft().attempt)
-            creation.closeEnvelope();
-          else creation.discard();
+          creation.discard();
           quickTask.discard();
           setCalendarDraft(null);
           setCalendarDirty(false);
